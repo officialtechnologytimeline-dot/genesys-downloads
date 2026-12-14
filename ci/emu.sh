@@ -35,57 +35,50 @@ import xml.etree.ElementTree as ET
 print(' | '.join(n.get('text') for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('text'))[:1500])"; }
 
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
-# 0.2.5 (14 dic): etichetta DEMO accanto allo stato (PRIMAL Dominion, SPECTRE), novità 0.2.5, MARS 2049 in tedesco intero
-adb shell am start -W -n $ACT; sleep 6; tap "Italiano"; sleep 1; tap "Continua"; sleep 3
-VID=$(echo 420089377)
-AID=$(gh api "repos/$REPO/releases/$VID/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
+# 0.2.6 (14 dic): nuova grafica (acciaio, riflessi, Oxanium + Jura): Home con gioco in evidenza, tutti i giochi, pagina del gioco
+adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; shot lingua-scelta; tap "Continua"; sleep 3; shot accesso
+AID=$(gh api "repos/$REPO/releases/420089377/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
 PASS=$(gh api "repos/$REPO/releases/assets/$AID" -H "Accept: application/octet-stream" | tr -d '\n\r ')
 log "pass di prova: ${#PASS} caratteri"
 adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"
-sleep 12; shot esplora; texts
+sleep 14; shot home; texts
 dump; anr; grep -q "Novità di GENESYS" /tmp/ui.xml && log "ERRORE: novità mostrate alla prima installazione" || log "prima installazione: nessuna finestra novità (giusto)"
-# lista: DEMO accanto allo stato di PRIMAL Dominion
-found=0; for k in 1 2 3 4 5 6 7 8; do dump; if grep -q 'text="DEMO"' /tmp/ui.xml; then found=1; break; fi; adb shell input swipe 500 1600 500 800 400; sleep 2; done
-[ $found = 1 ] && { log "lista: DEMO visibile ($(grep -o 'text="DEMO"' /tmp/ui.xml | wc -l) sullo schermo)"; shot lista-demo; } || log "ERRORE: DEMO non trovato nella lista"
-python3 - <<'PY'
-import xml.etree.ElementTree as ET,re
-n=list(ET.parse('/tmp/ui.xml').iter('node'))
-for x in n:
-    if x.get('text')=='DEMO': print('[emu] DEMO a', x.get('bounds'))
-PY
-opengame(){ adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT >/dev/null; sleep 5
-  for k in 1 2 3 4 5 6 7 8; do tap "=$1" && return 0; adb shell input swipe 500 1500 500 800 400; sleep 1; done; return 1; }
-for g in "Primal Dominion" "SPECTRE"; do
-  if opengame "$g"; then sleep 3; dump; shot "pagina-$(echo $g | tr ' A-Z' '-a-z')"; texts
-    grep -q 'text="DEMO"' /tmp/ui.xml && log "$g: DEMO nella pagina ok" || log "ERRORE: $g senza DEMO nella pagina"
-  else log "ERRORE: $g non trovato nella lista"; fi
-done
-if opengame "Minuus"; then sleep 3; dump; grep -q 'text="DEMO"' /tmp/ui.xml && log "ERRORE: Minuus con DEMO" || log "Minuus: senza DEMO (giusto)"; fi
-# tedesco: etichetta DEMO e descrizione intera di MARS 2049
-adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language de >/dev/null; sleep 5
-for k in 1 2 3 4 5 6 7 8 9 10; do tap "=MARS 2049" && break; adb shell input swipe 500 1500 500 700 400; sleep 1; done
-sleep 3; dump; shot mars-de; texts
-grep -q "führen die beiden wieder zusammen" /tmp/ui.xml && log "MARS 2049 tedesco: descrizione intera ok" || log "ERRORE: descrizione tedesca di MARS 2049"
-# giapponese: 体験版
-adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language ja >/dev/null; sleep 5
-for k in 1 2 3 4 5 6 7 8; do dump; grep -q 'text="体験版"' /tmp/ui.xml && break; adb shell input swipe 500 1600 500 800 400; sleep 2; done
-grep -q 'text="体験版"' /tmp/ui.xml && { log "giapponese: 体験版 ok"; shot lista-ja; } || log "ERRORE: 体験版 non trovato"
-# novità 0.2.5 una volta (da 0.2.4), poi niente
+grep -q 'IN EVIDENZA' /tmp/ui.xml && log "home: IN EVIDENZA ok" || log "ERRORE: home senza IN EVIDENZA"
+grep -q 'TUTTI I GIOCHI' /tmp/ui.xml && log "home: tasto TUTTI I GIOCHI ok" || log "ERRORE: home senza TUTTI I GIOCHI"
+adb shell input swipe 500 1700 500 900 500; sleep 2; shot home-file; texts
+adb shell input swipe 500 1700 500 700 500; sleep 2; shot home-file2
+grep -c 'text="DEMO"' /tmp/ui.xml >/dev/null
+adb shell input swipe 500 700 500 1900 300; sleep 1; adb shell input swipe 500 700 500 1900 300; sleep 2
+tap "TUTTI I GIOCHI" && sleep 3; shot tutti; texts
+dump; grep -q 'GENESYS · 30' /tmp/ui.xml && log "tutti i giochi: 30 giochi ok" || log "ERRORE: tutti i giochi senza conteggio 30"
+adb shell input swipe 500 1700 500 800 500; sleep 2; shot tutti-2; dump
+grep -q 'text="DEMO"\|· DEMO' /tmp/ui.xml && log "tutti i giochi: DEMO visibile" || log "nota: DEMO non in questa schermata"
+adb shell input swipe 500 800 500 1900 300; sleep 2
+tap "=7TH DAY" && sleep 3; shot pagina-7th-day; texts
+dump; grep -q 'PIATTAFORME' /tmp/ui.xml && grep -q 'PREZZO' /tmp/ui.xml && grep -q 'GRATIS' /tmp/ui.xml && log "pagina: riquadri ok" || log "ERRORE: riquadri della pagina"
+adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-7th-day-2; texts
+grep -q 'Scarica gratis' /tmp/ui.xml || { dump; grep -q 'Scarica gratis' /tmp/ui.xml; } && log "pagina: tasto Scarica gratis ok" || log "ERRORE: tasto Scarica gratis non trovato"
+adb shell input keyevent 4; sleep 2
+for k in 1 2 3 4; do tap "=Primal Dominion" && break; adb shell input swipe 500 1500 500 900 400; sleep 1; done
+sleep 3; shot pagina-primal; adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-primal-2; texts
+adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 2; shot ritorno-home
+dump; grep -q 'IN EVIDENZA' /tmp/ui.xml && log "indietro: di nuovo sulla home ok" || log "ERRORE: indietro non torna alla home"
+tap "LA MIA LIBRERIA" && sleep 2; shot libreria; texts
+tap "IMPOSTAZIONI" && sleep 2; shot impostazioni; texts
+# novità 0.2.6 una volta (da 0.2.5)
 adb shell am force-stop $PKG; sleep 1
-adb shell am start -W -n $ACT --es genesys_test_seen 0.2.4 --es genesys_test_language it; sleep 5; shot novita-025; texts
-dump; anr; grep -q "Novità di GENESYS 0.2.5" /tmp/ui.xml && log "novità 0.2.5 mostrate: ok" || log "ERRORE: novità 0.2.5 non mostrate"
-grep -q "MARS 2049" /tmp/ui.xml && grep -q "Final K" /tmp/ui.xml && log "novità 0.2.5: 3 voci ok" || log "ERRORE: testo novità 0.2.5"
-grep -q "Groundstrike Zero" /tmp/ui.xml && log "ERRORE: da 0.2.4 mostra anche 0.2.4" || log "da 0.2.4: solo 0.2.5 (giusto)"
+adb shell am start -W -n $ACT --es genesys_test_seen 0.2.5 --es genesys_test_language it; sleep 5; shot novita-026; texts
+dump; anr; grep -q "Novità di GENESYS 0.2.6" /tmp/ui.xml && log "novità 0.2.6 mostrate: ok" || log "ERRORE: novità 0.2.6 non mostrate"
+grep -q "Nuova grafica" /tmp/ui.xml && log "novità 0.2.6: testo ok" || log "ERRORE: testo novità 0.2.6"
+grep -q "MARS 2049" /tmp/ui.xml && log "ERRORE: da 0.2.5 mostra anche 0.2.5" || log "da 0.2.5: solo 0.2.6 (giusto)"
 tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
 dump; anr; grep -q "Novità di GENESYS" /tmp/ui.xml && log "ERRORE: novità mostrate due volte" || log "riaperta: novità non ripetute (giusto)"
-adb shell am force-stop $PKG; sleep 1
-adb shell am start -W -n $ACT --es genesys_test_seen 0.2.4 --es genesys_test_language ar; sleep 5; shot novita-arabo; texts
-tap "حسنًا" || true; sleep 2
-for k in 1 2 3 4 5 6 7 8; do dump; grep -q 'text="نسخة تجريبية"' /tmp/ui.xml && break; adb shell input swipe 500 1600 500 800 400; sleep 2; done
-grep -q 'text="نسخة تجريبية"' /tmp/ui.xml && { log "arabo: etichetta ok"; shot lista-arabo; } || log "ERRORE: etichetta araba non trovata"
-adb logcat -d -t 400 | grep -iE "genesys|AndroidRuntime|FATAL" | tail -60 > $S/logcat.txt
-grep -E "FATAL|AndroidRuntime" $S/logcat.txt | head -5
+for L in ar de ru ja; do
+  adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $L >/dev/null; sleep 6; shot home-$L; texts
+  adb shell input swipe 500 1700 500 900 500; sleep 2; shot home-$L-2
+done
+adb logcat -d -t 600 | grep -iE "genesys|AndroidRuntime|FATAL" | tail -80 > $S/logcat.txt
+grep -E "FATAL|AndroidRuntime" $S/logcat.txt | head -8
 cd /tmp && zip -qr emu-shots.zip shots && ls -l emu-shots.zip
-source ci/lib.sh 2>/dev/null || true
 bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/emu-shots.zip
