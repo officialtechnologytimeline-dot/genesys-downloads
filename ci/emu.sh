@@ -49,21 +49,12 @@ adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; sh
 AID=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
 PASS=$(gh api "repos/$REPO/releases/assets/$AID" -H "Accept: application/octet-stream" | tr -d '\n\r ')
 log "pass di prova: ${#PASS} caratteri"
-# t19: the emulator closed when the new Home appeared (t15, t18). Start with every new drawing effect off, then switch
-# them on one at a time: the first one that closes the emulator is the one to fix.
-ALL="glow,edge,metal,shadow,hero,rows,amb,refl"
-adb shell am start -W -n $ACT --es genesys_test_fx "$ALL" --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"
-sleep 14; alive "home con gli effetti spenti"; log "home con gli effetti spenti: il telefono regge"; shot fx-0-spenti; texts
-OFF="$ALL"
-# t22: riflessi prima dell'alone (t21 si e' chiuso con l'alone, i riflessi non erano ancora provati); attesa lunga dopo ognuno
-for k in glow edge metal shadow hero rows refl amb; do
-  OFF=$(echo "$OFF" | tr ',' '\n' | grep -vx "$k" | paste -sd, -)
-  adb shell am start -n $ACT --es genesys_test_fx "${OFF:-none}" >/dev/null 2>&1; W=5; case $k in rows|refl|amb) W=18;; esac; sleep $W
-  alive "effetto $k"; shot fx-$k; sleep 2; alive "foto di $k"; log "effetto $k acceso: il telefono regge"
-done
-shot home; texts
+# 0.2.7 (15 dic): Home senza "In evidenza", testi sempre interi, solo DEMO sulle locandine
+adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"
+sleep 14; shot home; texts
 dump; anr; grep -q "Novità di GENESYS" /tmp/ui.xml && log "ERRORE: novità mostrate alla prima installazione" || log "prima installazione: nessuna finestra novità (giusto)"
-grep -q 'IN EVIDENZA' /tmp/ui.xml && log "home: IN EVIDENZA ok" || log "ERRORE: home senza IN EVIDENZA"
+grep -q 'IN EVIDENZA' /tmp/ui.xml && log "ERRORE: la home mostra ancora IN EVIDENZA" || log "home senza IN EVIDENZA (giusto)"
+grep -q 'TUTTI I GIOCHI  ·' /tmp/ui.xml && log "home: pulsante Tutti i giochi ok" || log "ERRORE: home senza Tutti i giochi"
 grep -q 'TUTTI I GIOCHI' /tmp/ui.xml && log "home: tasto TUTTI I GIOCHI ok" || log "ERRORE: home senza TUTTI I GIOCHI"
 adb shell input swipe 500 1700 500 900 500; sleep 2; shot home-file; texts
 adb shell input swipe 500 1700 500 700 500; sleep 2; shot home-file2
@@ -81,16 +72,16 @@ grep -qi 'Scarica gratis' /tmp/ui.xml || { dump; grep -qi 'Scarica gratis' /tmp/
 adb shell input keyevent 4; sleep 2
 tap "TUTTI I GIOCHI" && sleep 2; tap "Cerca un gioco" && sleep 1; adb shell input text "primal%sdom"; sleep 3; shot cerca-primal; tap "=Primal Dominion"
 sleep 3; shot pagina-primal; adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-primal-2; texts
-adb shell input keyevent 4; sleep 2; dump; grep -q 'IN EVIDENZA' /tmp/ui.xml || { adb shell input keyevent 4; sleep 2; }; shot ritorno-home
-dump; grep -q 'IN EVIDENZA' /tmp/ui.xml && log "indietro: di nuovo sulla home ok" || log "ERRORE: indietro non torna alla home"
+adb shell input keyevent 4; sleep 2; dump; grep -q 'TUTTI I GIOCHI  ·' /tmp/ui.xml || { adb shell input keyevent 4; sleep 2; }; shot ritorno-home
+dump; grep -q 'TUTTI I GIOCHI  ·' /tmp/ui.xml && log "indietro: di nuovo sulla home ok" || log "ERRORE: indietro non torna alla home"
 tap "LA MIA LIBRERIA" && sleep 2; shot libreria; texts
 tap "IMPOSTAZIONI" && sleep 2; shot impostazioni; texts
-# novità 0.2.6 una volta (da 0.2.5)
+# novità 0.2.7 una volta (da 0.2.6)
 adb shell am force-stop $PKG; sleep 1
-adb shell am start -W -n $ACT --es genesys_test_seen 0.2.5 --es genesys_test_language it; sleep 5; shot novita-026; texts
-dump; anr; grep -q "Novità di GENESYS 0.2.6" /tmp/ui.xml && log "novità 0.2.6 mostrate: ok" || log "ERRORE: novità 0.2.6 non mostrate"
-grep -q "Nuova grafica" /tmp/ui.xml && log "novità 0.2.6: testo ok" || log "ERRORE: testo novità 0.2.6"
-grep -q "MARS 2049" /tmp/ui.xml && log "ERRORE: da 0.2.5 mostra anche 0.2.5" || log "da 0.2.5: solo 0.2.6 (giusto)"
+adb shell am start -W -n $ACT --es genesys_test_seen 0.2.6 --es genesys_test_language it; sleep 5; shot novita-027; texts
+dump; anr; grep -q "Novità di GENESYS 0.2.7" /tmp/ui.xml && log "novità 0.2.7 mostrate: ok" || log "ERRORE: novità 0.2.7 non mostrate"
+grep -q "direttamente dai giochi" /tmp/ui.xml && log "novità 0.2.7: testo ok" || log "ERRORE: testo novità 0.2.7"
+grep -q "Nuova grafica" /tmp/ui.xml && log "ERRORE: da 0.2.6 mostra anche 0.2.6" || log "da 0.2.6: solo 0.2.7 (giusto)"
 tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
 dump; anr; grep -q "Novità di GENESYS" /tmp/ui.xml && log "ERRORE: novità mostrate due volte" || log "riaperta: novità non ripetute (giusto)"
