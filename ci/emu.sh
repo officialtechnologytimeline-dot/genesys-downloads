@@ -24,7 +24,8 @@ tap(){ dump || { log "dump fallito"; return 1; }; anr
   local xy; xy=$(python3 - "$1" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
 want=sys.argv[1]; exact=want.startswith('='); want=want.lstrip('='); t=ET.parse('/tmp/ui.xml')
-match=(lambda v: v==want) if exact else (lambda v: want in v)
+want=want.lower()  # 0.2.6: the main buttons are written in capital letters
+match=(lambda v: v.lower()==want) if exact else (lambda v: want in v.lower())
 for n in t.iter('node'):
     if match(n.get('text') or '') or match(n.get('content-desc') or ''):
         a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); print((a+c)//2,(b+d)//2); break
@@ -71,7 +72,7 @@ adb shell input swipe 500 800 500 1900 300; sleep 2
 tap "=7TH DAY" && sleep 3; shot pagina-7th-day; texts
 dump; grep -q 'PIATTAFORME' /tmp/ui.xml && grep -q 'PREZZO' /tmp/ui.xml && grep -q 'GRATIS' /tmp/ui.xml && log "pagina: riquadri ok" || log "ERRORE: riquadri della pagina"
 adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-7th-day-2; texts
-grep -q 'Scarica gratis' /tmp/ui.xml || { dump; grep -q 'Scarica gratis' /tmp/ui.xml; } && log "pagina: tasto Scarica gratis ok" || log "ERRORE: tasto Scarica gratis non trovato"
+grep -qi 'Scarica gratis' /tmp/ui.xml || { dump; grep -qi 'Scarica gratis' /tmp/ui.xml; } && log "pagina: tasto Scarica gratis ok" || log "ERRORE: tasto Scarica gratis non trovato"
 adb shell input keyevent 4; sleep 2
 for k in 1 2 3 4; do tap "=Primal Dominion" && break; adb shell input swipe 500 1500 500 900 400; sleep 1; done
 sleep 3; shot pagina-primal; adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-primal-2; texts
