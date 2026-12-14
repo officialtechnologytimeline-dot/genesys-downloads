@@ -18,6 +18,11 @@ open_enc(){ # $1 = encrypted tar.gz, $2 = its RSA-wrapped key, $3 = destination
   rm -f /tmp/one.key; echo "aperto $1"
 }
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+# build with retries: the public component archive (Maven Central) sometimes answers "429 Too Many Requests" (t16, t19);
+# what is already downloaded stays, so each retry goes further. Real compile errors are not retried.
+gb(){ local i; for i in 1 2 3 4 5; do gradle "$@" > /tmp/gradle.log 2>&1 && return 0
+    grep -qE "Too Many Requests|Could not GET|Could not resolve|Could not find" /tmp/gradle.log || return 1
+    echo "archivio dei componenti occupato: riprovo tra $((i*45)) s (giro $i)"; sleep $((i*45)); done; return 1; }
 case "$KIND" in
   vault)
     get vault-public.pem vault-public.pem; echo "CHIAVE PUBBLICA DELLA CASSAFORTE:"; cat vault-public.pem
@@ -31,7 +36,7 @@ case "$KIND" in
     cd /tmp/p/genesys-android
     set -a; . /tmp/keys/signing.env; set +a
     export GENESYS_KEYSTORE=/tmp/keys/genesys-android.p12
-    if ! gradle --no-daemon --console=plain -PgenesysVersion="$VER" assembleRelease > /tmp/gradle.log 2>&1; then
+    if ! gb --no-daemon --console=plain -PgenesysVersion="$VER" assembleRelease; then
       grep -E "^e: |error:|FAILURE|What went wrong|^> " /tmp/gradle.log | head -80; tail -40 /tmp/gradle.log; exit 1
     fi
     grep -E "^w: |BUILD SUCCESSFUL" /tmp/gradle.log | tail -40 || true
@@ -58,7 +63,7 @@ case "$KIND" in
     open_enc ci/payload.enc ci/payload.key.enc /tmp/p
     rm -f /tmp/vault.key
     cd /tmp/p/genesys-android
-    if ! gradle --no-daemon --console=plain assembleDebug > /tmp/gradle.log 2>&1; then
+    if ! gb --no-daemon --console=plain assembleDebug; then
       grep -E "^e: |error:|FAILURE|What went wrong|^> " /tmp/gradle.log | head -80; tail -40 /tmp/gradle.log; exit 1
     fi
     mkdir -p /tmp/test && cp app/build/outputs/apk/debug/app-debug.apk /tmp/test/genesys-debug.apk && ls -l /tmp/test
