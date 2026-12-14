@@ -67,6 +67,9 @@ case "$KIND" in
       grep -E "^e: |error:|FAILURE|What went wrong|^> " /tmp/gradle.log | head -80; tail -40 /tmp/gradle.log; exit 1
     fi
     mkdir -p /tmp/test && cp app/build/outputs/apk/debug/app-debug.apk /tmp/test/genesys-debug.apk && ls -l /tmp/test
+    # free the memory of the build before the emulator starts (t15-t22: the emulator closed by itself at random moments)
+    pkill -f KotlinCompileDaemon || true; pkill -f GradleDaemon || true; pkill -f GradleWorkerMain || true; sleep 2
+    echo "memoria dopo la build:"; free -m | sed -n 1,3p
     ;;
   publish)
     VER=$(jq -r .version ci/job.json); TAG="android-$VER"; OUT="genesys-android-$VER.apk"

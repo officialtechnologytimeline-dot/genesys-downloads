@@ -7,6 +7,8 @@ S=/tmp/shots; mkdir -p $S; N=0
 log(){ echo "[emu] $*"; }
 # if the emulator dies (t15: closed when the new Home appeared) stop at once and keep photos + system log
 alive(){ adb get-state >/dev/null 2>&1 && return 0; log "ERRORE: emulatore chiuso prima di '$1'"; tail -c 300000 /tmp/logcat-all.txt > $S/logcat-fine.txt 2>/dev/null
+  log "memoria del computer di prova:"; free -m | sed -n 1,3p; log "avvisi del sistema:"; sudo dmesg 2>/dev/null | grep -iE "out of memory|oom-kill|killed process|segfault|qemu|traps:" | tail -8
+  ls -la /tmp/android-runner/ 2>/dev/null | tail -5
   cd /tmp && zip -qr emu-shots.zip shots && bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/emu-shots.zip; exit 1; }
 shot(){ alive "$1"; N=$((N+1)); local f=$(printf "%s/%02d-%s.png" $S $N "$1"); adb exec-out screencap -p > "$f"; log "foto $f"; }
 dump(){ for i in 1 2 3 4 5; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml > /tmp/ui.xml && return 0; sleep 2; done; return 1; }
@@ -40,6 +42,7 @@ print(' | '.join(n.get('text') for n in ET.parse('/tmp/ui.xml').iter('node') if 
 
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
+log "memoria all'inizio della prova:"; free -m | sed -n 1,3p
 # 0.2.6 (14 dic): nuova grafica (acciaio, riflessi, Oxanium + Jura): Home con gioco in evidenza, tutti i giochi, pagina del gioco
 adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; shot lingua-scelta; tap "Continua"; sleep 3; shot accesso
 AID=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
