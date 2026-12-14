@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Uploads the log of this run into the private draft (readable by the owner only).
-JOB=$(jq -r .id ci/job.json)
+JOB=$(jq -r .id ci/job.json)${VAR:+-$VAR}
 VID=$(echo 420089377)
 [ -z "$VID" ] && { echo "nessuna cassaforte"; exit 0; }
 N="log-$JOB.txt"; cp ci-log.txt "$N" 2>/dev/null || echo "(log mancante)" > "$N"
