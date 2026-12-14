@@ -38,7 +38,7 @@ adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 # 0.2.5 (14 dic): etichetta DEMO accanto allo stato (PRIMAL Dominion, SPECTRE), novità 0.2.5, MARS 2049 in tedesco intero
 adb shell am start -W -n $ACT; sleep 6; tap "Italiano"; sleep 1; tap "Continua"; sleep 3
 VID=$(echo 420089377)
-AID=$(gh api "repos/$REPO/releases/$VID/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
+AID=$(gh api --paginate "repos/$REPO/releases/$VID/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
 PASS=$(gh api "repos/$REPO/releases/assets/$AID" -H "Accept: application/octet-stream" | tr -d '\n\r ')
 log "pass di prova: ${#PASS} caratteri"
 adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"

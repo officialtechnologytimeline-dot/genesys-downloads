@@ -58,7 +58,7 @@ adb shell am start -W -n $ACT; sleep 3; shot ritorno; texts
 # 0.2.0: pass di prova VERO (2 giorni, identità "Prova GENESYS") dalla cassaforte privata: serve per avere dal server
 # la chiave del gioco cifrato. Consenso con statistiche (prova anche il segnale "attivo questo mese").
 VID=$(echo 420089377)
-AID=$(gh api "repos/$REPO/releases/$VID/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
+AID=$(gh api --paginate "repos/$REPO/releases/$VID/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
 PASS=$(gh api "repos/$REPO/releases/assets/$AID" -H "Accept: application/octet-stream" | tr -d '\n\r ')
 log "pass di prova: ${#PASS} caratteri"
 adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"

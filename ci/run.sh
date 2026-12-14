@@ -7,9 +7,9 @@ vault_id(){ echo 420089377; }
 VID=$(vault_id)
 [ -n "$(gh api "repos/$REPO/releases/$VID" --jq .id 2>/dev/null)" ] || { echo "cassaforte $VID non raggiungibile: mi fermo (non ne creo una nuova)"; exit 1; }
 echo "cassaforte $VID"
-asset_id(){ gh api "repos/$REPO/releases/$VID/assets?per_page=100" --jq ".[] | select(.name==\"$1\") | .id" | head -1; }
+asset_id(){ gh api --paginate "repos/$REPO/releases/$VID/assets?per_page=100" --jq ".[] | select(.name==\"$1\") | .id" | head -1; }
 get(){ local id; id=$(asset_id "$1"); [ -n "$id" ] || { echo "manca $1"; return 1; }; gh api "repos/$REPO/releases/assets/$id" -H "Accept: application/octet-stream" > "$2"; }
-up(){ local n; n=$(basename "$1"); for a in $(gh api "repos/$REPO/releases/$VID/assets?per_page=100" --jq ".[] | select(.name==\"$n\") | .id"); do gh api -X DELETE "repos/$REPO/releases/assets/$a"; done
+up(){ local n; n=$(basename "$1"); for a in $(gh api --paginate "repos/$REPO/releases/$VID/assets?per_page=100" --jq ".[] | select(.name==\"$n\") | .id"); do gh api -X DELETE "repos/$REPO/releases/assets/$a"; done
   curl -sS -f -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary @"$1" "https://uploads.github.com/repos/$REPO/releases/$VID/assets?name=$n" -o /dev/null; echo "caricato (privato) $n"; }
 open_enc(){ # $1 = encrypted tar.gz, $2 = its RSA-wrapped key, $3 = destination
   umask 077; mkdir -p "$3"; [ -f /tmp/vault.key ] || get vault.key /tmp/vault.key
