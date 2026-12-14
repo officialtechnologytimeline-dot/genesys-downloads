@@ -79,9 +79,9 @@ dump; grep -q 'PIATTAFORME' /tmp/ui.xml && grep -q 'PREZZO' /tmp/ui.xml && grep 
 adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-7th-day-2; texts
 grep -qi 'Scarica gratis' /tmp/ui.xml || { dump; grep -qi 'Scarica gratis' /tmp/ui.xml; } && log "pagina: tasto Scarica gratis ok" || log "ERRORE: tasto Scarica gratis non trovato"
 adb shell input keyevent 4; sleep 2
-for k in 1 2 3 4; do tap "=Primal Dominion" && break; adb shell input swipe 500 1500 500 900 400; sleep 1; done
+tap "TUTTI I GIOCHI" && sleep 2; tap "Cerca un gioco" && sleep 1; adb shell input text "primal%sdom"; sleep 3; shot cerca-primal; tap "=Primal Dominion"
 sleep 3; shot pagina-primal; adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-primal-2; texts
-adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 2; shot ritorno-home
+adb shell input keyevent 4; sleep 2; dump; grep -q 'IN EVIDENZA' /tmp/ui.xml || { adb shell input keyevent 4; sleep 2; }; shot ritorno-home
 dump; grep -q 'IN EVIDENZA' /tmp/ui.xml && log "indietro: di nuovo sulla home ok" || log "ERRORE: indietro non torna alla home"
 tap "LA MIA LIBRERIA" && sleep 2; shot libreria; texts
 tap "IMPOSTAZIONI" && sleep 2; shot impostazioni; texts

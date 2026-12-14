@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: m
-        run: echo "matrix=$(jq -c '.variants // [{"v":"","api":34,"cores":2,"gpu":"swiftshader_indirect","opts":""}]' ci/job.json)" >> "$GITHUB_OUTPUT"
+        run: echo "matrix=$(jq -c '.variants // [{"v":"","api":34,"cores":2,"gpu":"guest","opts":""}]' ci/job.json)" >> "$GITHUB_OUTPUT"
   run:
     needs: plan
     runs-on: ubuntu-latest
