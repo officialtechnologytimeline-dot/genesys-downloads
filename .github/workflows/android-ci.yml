@@ -47,7 +47,7 @@ jobs:
           target: google_apis
           disable-animations: true
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -feature -Vulkan
           script: bash ci/$(K=$(jq -r .kind ci/job.json); [ "$K" = sito ] && echo sito || { [ "$K" = foto ] && echo foto || echo emu; }).sh 2>&1 | tee -a ci-log.txt
       - name: Log
         if: always()

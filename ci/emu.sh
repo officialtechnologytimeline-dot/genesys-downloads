@@ -43,7 +43,7 @@ print(' | '.join(n.get('text') for n in ET.parse('/tmp/ui.xml').iter('node') if 
 
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
-log "memoria all'inizio della prova:"; free -m | sed -n 1,3p
+log "disegno del telefono di prova: $(adb shell getprop debug.hwui.renderer) / $(adb shell getprop ro.hardware.vulkan) / $(adb shell getprop debug.renderengine.backend)"
 # 0.2.6 (14 dic): nuova grafica (acciaio, riflessi, Oxanium + Jura): Home con gioco in evidenza, tutti i giochi, pagina del gioco
 adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; shot lingua-scelta; tap "Continua"; sleep 3; shot accesso
 AID=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
