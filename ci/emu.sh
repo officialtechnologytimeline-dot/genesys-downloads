@@ -51,10 +51,11 @@ ALL="glow,edge,metal,shadow,hero,rows,amb,refl"
 adb shell am start -W -n $ACT --es genesys_test_fx "$ALL" --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"
 sleep 14; alive "home con gli effetti spenti"; log "home con gli effetti spenti: il telefono regge"; shot fx-0-spenti; texts
 OFF="$ALL"
-for k in glow edge metal shadow hero rows amb refl; do
+# t22: riflessi prima dell'alone (t21 si e' chiuso con l'alone, i riflessi non erano ancora provati); attesa lunga dopo ognuno
+for k in glow edge metal shadow hero rows refl amb; do
   OFF=$(echo "$OFF" | tr ',' '\n' | grep -vx "$k" | paste -sd, -)
-  adb shell am start -n $ACT --es genesys_test_fx "${OFF:-none}" >/dev/null 2>&1; sleep 8
-  alive "effetto $k"; log "effetto $k acceso: il telefono regge"; shot fx-$k
+  adb shell am start -n $ACT --es genesys_test_fx "${OFF:-none}" >/dev/null 2>&1; W=5; case $k in rows|refl|amb) W=18;; esac; sleep $W
+  alive "effetto $k"; shot fx-$k; sleep 2; alive "foto di $k"; log "effetto $k acceso: il telefono regge"
 done
 shot home; texts
 dump; anr; grep -q "Novità di GENESYS" /tmp/ui.xml && log "ERRORE: novità mostrate alla prima installazione" || log "prima installazione: nessuna finestra novità (giusto)"
