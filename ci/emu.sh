@@ -44,8 +44,18 @@ adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; sh
 AID=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
 PASS=$(gh api "repos/$REPO/releases/assets/$AID" -H "Accept: application/octet-stream" | tr -d '\n\r ')
 log "pass di prova: ${#PASS} caratteri"
-adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"
-sleep 14; shot home; texts
+# t19: the emulator closed when the new Home appeared (t15, t18). Start with every new drawing effect off, then switch
+# them on one at a time: the first one that closes the emulator is the one to fix.
+ALL="glow,edge,metal,shadow,hero,rows,amb,refl"
+adb shell am start -W -n $ACT --es genesys_test_fx "$ALL" --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"
+sleep 14; alive "home con gli effetti spenti"; log "home con gli effetti spenti: il telefono regge"; shot fx-0-spenti; texts
+OFF="$ALL"
+for k in glow edge metal shadow hero rows amb refl; do
+  OFF=$(echo "$OFF" | tr ',' '\n' | grep -vx "$k" | paste -sd, -)
+  adb shell am start -n $ACT --es genesys_test_fx "${OFF:-none}" >/dev/null 2>&1; sleep 8
+  alive "effetto $k"; log "effetto $k acceso: il telefono regge"; shot fx-$k
+done
+shot home; texts
 dump; anr; grep -q "Novità di GENESYS" /tmp/ui.xml && log "ERRORE: novità mostrate alla prima installazione" || log "prima installazione: nessuna finestra novità (giusto)"
 grep -q 'IN EVIDENZA' /tmp/ui.xml && log "home: IN EVIDENZA ok" || log "ERRORE: home senza IN EVIDENZA"
 grep -q 'TUTTI I GIOCHI' /tmp/ui.xml && log "home: tasto TUTTI I GIOCHI ok" || log "ERRORE: home senza TUTTI I GIOCHI"
