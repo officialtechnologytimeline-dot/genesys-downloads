@@ -1,1 +1,1 @@
-{"id":"b14","kind":"build","version":"0.2.8"}
+{"id": "t31", "kind": "test", "variants": [{"v": "a12", "api": 31, "cores": 2, "gpu": "swiftshader_indirect", "opts": ""}, {"v": "a14", "api": 34, "cores": 2, "gpu": "guest", "opts": ""}]}
