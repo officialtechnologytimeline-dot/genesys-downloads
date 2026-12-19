@@ -26,7 +26,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-          cache-disabled: true
+          cache-disabled: false
       - name: Kind
         id: kind
         run: echo "kind=$(jq -r .kind ci/job.json)" >> "$GITHUB_OUTPUT"
