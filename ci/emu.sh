@@ -20,7 +20,8 @@ finish(){ adb logcat -d -v time "*:E" | grep -iE "genesyscinema|FATAL|AndroidRun
   [ $FAIL = 0 ] && echo "PROVA EMULATORE: tutto OK" || { echo "PROVA EMULATORE: ci sono errori"; exit 1; }; }
 
 adb install -r -g /tmp/test/cinema-debug.apk || exit 1
-adb shell settings put global anr_show_background 0   # the emulator's launcher sometimes stops answering: no dialog over the test
+adb shell settings put global anr_show_background 0
+adb shell settings put secure immersive_mode_confirmations confirmed   # no «Viewing full screen» help bubble over the player (a real phone shows it once)   # the emulator's launcher sometimes stops answering: no dialog over the test
 anr(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null || return 0
   grep -q "isn't responding" /tmp/ui.xml || return 0
   local xy; xy=$(python3 -c "
