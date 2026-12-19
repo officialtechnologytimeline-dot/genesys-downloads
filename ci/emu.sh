@@ -45,7 +45,7 @@ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumed
 # il sito (nel browser) consegna pass e consenso all'app su 127.0.0.1 (qui fatto dalla prova con il pass di prova)
 AID=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
 PASS=$(gh api "repos/$REPO/releases/assets/$AID" -H "Accept: application/octet-stream" | tr -d '\n\r ')
-log "pass di prova: ${#PASS} caratteri"
+log "pass di prova: ${#PASS} caratteri, scade $(python3 -c "import sys,json,base64,datetime;p=sys.argv[1].split('.')[1];print(datetime.datetime.fromtimestamp(json.loads(base64.urlsafe_b64decode(p+'='*(-len(p)%4)))['exp']).strftime('%d/%m %H:%M'))" "$PASS")"
 CONS=$(python3 -c "
 import json,base64,datetime
 n=datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%S.000Z')
@@ -61,6 +61,8 @@ unset PASS
 timeout 30 adb shell am start -W -a android.intent.action.VIEW -d genesyscinema://login >/dev/null; sleep 6
 attach >/dev/null || true
 waitjs "!!document.querySelector('.hdr .avatar') && !document.querySelector('dialog[open]')" 15 && log "app collegata all'account" || bad "accesso non arrivato nella pagina"
+js "JSON.stringify({ready: !!(window.__gcAndroid && window.__gcAndroid.ready), pass: !!localStorage.getItem('gc.pass'), dialog: !!document.querySelector('dialog[open]')})" | sed 's/^/[emu] stato pagina: /'
+adb logcat -d -s GCLOGIN | tail -5 | sed 's/^/[emu] /'
 js "(() => { const c = JSON.parse(localStorage.getItem('gc.consent') || 'null'); return !!c && c.cinema === true && JSON.parse(localStorage.getItem('gc.pass')).startsWith('GA1.'); })()" | grep -q true && log "pass e consenso salvati sul telefono" || bad "pass o consenso mancanti"
 shot app-collegata
 # ---------- video cifrato: trailer di PRIMAL DOMINION ----------
