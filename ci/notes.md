@@ -1,0 +1,1 @@
+GENESYS CINEMA for Android: original anime, cartoons and films, free and without ads. Same GENESYS account (Google/Discord) as the website and the PC program; sign-in is completed in the browser. Install it from the GENESYS CINEMA website (Get the app); the app then updates itself.
