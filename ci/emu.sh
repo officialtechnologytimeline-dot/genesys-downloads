@@ -20,9 +20,12 @@ finish(){ adb logcat -d -v time "*:E" | grep -iE "genesyscinema|FATAL|AndroidRun
   [ $FAIL = 0 ] && echo "PROVA EMULATORE: tutto OK" || { echo "PROVA EMULATORE: ci sono errori"; exit 1; }; }
 
 adb install -r -g /tmp/test/cinema-debug.apk || exit 1
+# the emulator's network is ready a little after boot: wait for it (the app also retries by itself)
+for i in $(seq 1 30); do adb shell "ping -c 1 -W 2 cinema.technology-timeline.com" >/dev/null 2>&1 && { log "rete pronta"; break; }; sleep 3; done
 adb logcat -c
 timeout 60 adb shell am start -W -n $ACT; sleep 14; shot avvio
 attach || { finish; exit 1; }
+js "location.protocol" | grep -q file && { log "pagina senza rete all'avvio: riprovo"; js "(document.getElementById('r').click(), true)" >/dev/null; sleep 8; }
 waitjs "!!document.querySelector('.langs')" 20 && log "scelta della lingua del sito" || bad "niente scelta della lingua"
 js "typeof window.GCAndroid === 'object' && JSON.parse(GCAndroid.info()).platform === 'android'" | grep -q true && log "app riconosciuta dalla pagina" || bad "GCAndroid assente"
 js "(document.querySelector('.langs button[lang=it]').click(), document.querySelector('dialog[open] .btn.primary').click(), true)" >/dev/null
@@ -82,9 +85,11 @@ shot link-esterno
 timeout 30 adb shell am start -W -n $ACT >/dev/null; sleep 3
 # ---------- senza rete: pagina in 30 lingue ----------
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
-js "(location.reload(), true)" >/dev/null; sleep 6; shot senza-rete
-adb shell svc wifi enable; adb shell svc data enable; sleep 6
-js "(document.getElementById('r') && document.getElementById('r').click(), true)" >/dev/null; sleep 8
+js "(location.href = location.origin + '/x-offline-' + Date.now(), true)" >/dev/null; sleep 6; shot senza-rete
+js "location.protocol" | grep -q file && log "pagina senza rete mostrata" || log "nota: senza rete il sito è venuto dalla copia sul telefono"
+
+adb shell svc wifi enable; adb shell svc data enable; sleep 12
+js "location.protocol" | grep -q file && { js "(document.getElementById('r').click(), true)" >/dev/null; sleep 8; }
 attach >/dev/null || true
 js "location.host + ' ' + !!document.querySelector('.hero')" | sed 's/^/[emu] dopo Riprova: /'
 shot dopo-riprova
