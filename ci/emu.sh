@@ -20,6 +20,15 @@ finish(){ adb logcat -d -v time "*:E" | grep -iE "genesyscinema|FATAL|AndroidRun
   [ $FAIL = 0 ] && echo "PROVA EMULATORE: tutto OK" || { echo "PROVA EMULATORE: ci sono errori"; exit 1; }; }
 
 adb install -r -g /tmp/test/cinema-debug.apk || exit 1
+adb shell settings put global anr_show_background 0   # the emulator's launcher sometimes stops answering: no dialog over the test
+anr(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null || return 0
+  grep -q "isn't responding" /tmp/ui.xml || return 0
+  local xy; xy=$(python3 -c "
+import re,xml.etree.ElementTree as ET
+for n in ET.parse('/tmp/ui.xml').iter('node'):
+    if (n.get('text') or '')=='Wait':
+        a,b,c,d=map(int,re.findall(r'\\d+',n.get('bounds')));print((a+c)//2,(b+d)//2);break")
+  [ -n "$xy" ] && { log "finestra «non risponde» chiusa"; adb shell input tap $xy; sleep 1; }; }
 # the emulator's network is ready a little after boot: wait for it (the app also retries by itself)
 for i in $(seq 1 30); do adb shell "ping -c 1 -W 2 cinema.technology-timeline.com" >/dev/null 2>&1 && { log "rete pronta"; break; }; sleep 3; done
 adb logcat -c
@@ -74,10 +83,10 @@ shot video
 js "(document.querySelector('.ptop .ibtn[aria-label=Fullscreen]').click(), true)" --gesture >/dev/null; sleep 4
 js "!!document.fullscreenElement" | grep -q true && log "schermo intero" || bad "schermo intero non attivo"
 shot schermo-intero
-adb shell input keyevent KEYCODE_BACK; sleep 3
+anr; adb shell input keyevent KEYCODE_BACK; sleep 3
 js "!document.fullscreenElement" | grep -q true && log "Indietro chiude lo schermo intero" || bad "schermo intero non chiuso"
 shot dopo-indietro
-adb shell input keyevent KEYCODE_BACK; sleep 3
+anr; adb shell input keyevent KEYCODE_BACK; sleep 3
 js "location.hash" | sed 's/^/[emu] pagina dopo Indietro: /'
 # ---------- link esterni: nel browser, mai nell'app ----------
 js "(() => { const a = document.createElement('a'); a.href = 'https://genesys.technology-timeline.com/privacy.html'; a.target = '_blank'; document.body.append(a); a.click(); return true; })()" >/dev/null; sleep 4
@@ -86,6 +95,7 @@ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumed
 shot link-esterno
 timeout 30 adb shell am start -W -n $ACT >/dev/null; sleep 3
 # ---------- senza rete: pagina in 30 lingue ----------
+js "(location.hash = '#/', true)" >/dev/null; sleep 3
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
 js "(location.reload(), true)" >/dev/null; sleep 8; shot senza-rete
 js "location.protocol + ' ' + document.body.innerText.slice(0, 80).replace(/\\n/g, ' ')" | sed 's/^/[emu] senza rete: /'
