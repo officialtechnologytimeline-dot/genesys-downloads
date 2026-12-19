@@ -7,13 +7,13 @@ S=/tmp/shots; mkdir -p $S; N=0; FAIL=0
 JOB=$(jq -r .id ci/job.json)
 log(){ echo "[emu] $*"; }
 bad(){ log "ERRORE: $*"; FAIL=1; }
-shot(){ N=$((N+1)); local f; f=$(printf "%s/%02d-%s.png" $S $N "$1"); adb exec-out screencap -p > "$f"; log "foto $f"; }
-js(){ python3 ci/cdp.py "$@"; }
+shot(){ N=$((N+1)); local f; f=$(printf "%s/%02d-%s.png" $S $N "$1"); timeout 30 adb exec-out screencap -p > "$f"; log "foto $f"; }
+js(){ timeout 25 python3 ci/cdp.py "$@"; }
 attach(){ local pid sock
   for i in $(seq 1 20); do pid=$(adb shell pidof $PKG | tr -d '\r'); [ -n "$pid" ] && sock=$(adb shell cat /proc/net/unix | grep -o "webview_devtools_remote_$pid" | head -1); [ -n "${sock:-}" ] && break; sleep 2; done
   [ -n "${sock:-}" ] || { bad "debug della pagina non trovato"; return 1; }
   adb forward --remove tcp:9222 >/dev/null 2>&1; adb forward tcp:9222 localabstract:$sock >/dev/null && log "pagina collegata ($sock)"; }
-waitjs(){ local i; for i in $(seq 1 ${2:-30}); do [ "$(js "$1" 2>/dev/null)" = "true" ] && return 0; sleep 2; done; return 1; }
+waitjs(){ local i end=$((SECONDS + ${2:-30} * 2)); while [ $SECONDS -lt $end ]; do [ "$(js "$1" 2>/dev/null)" = "true" ] && return 0; sleep 2; done; return 1; }
 finish(){ adb logcat -d -v time "*:E" | grep -iE "genesyscinema|FATAL|AndroidRuntime|chromium" | tail -60 > $S/logcat-errori.txt
   grep -q "FATAL EXCEPTION" $S/logcat-errori.txt && bad "l'app si è chiusa (FATAL)"
   cd /tmp && zip -qr cinema-emu-$JOB.zip shots && bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/cinema-emu-$JOB.zip
@@ -21,7 +21,7 @@ finish(){ adb logcat -d -v time "*:E" | grep -iE "genesyscinema|FATAL|AndroidRun
 
 adb install -r -g /tmp/test/cinema-debug.apk || exit 1
 adb logcat -c
-adb shell am start -W -n $ACT; sleep 14; shot avvio
+timeout 60 adb shell am start -W -n $ACT; sleep 14; shot avvio
 attach || { finish; exit 1; }
 waitjs "!!document.querySelector('.langs')" 20 && log "scelta della lingua del sito" || bad "niente scelta della lingua"
 js "typeof window.GCAndroid === 'object' && JSON.parse(GCAndroid.info()).platform === 'android'" | grep -q true && log "app riconosciuta dalla pagina" || bad "GCAndroid assente"
@@ -49,13 +49,13 @@ n=datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%S.000Z')
 g={'version':'2026-10-15.1','country':'IT','region':'','minimumAge':18,'adult':True,'terms':True,'privacy':True,'statistics':False,'acceptedAt':n}
 print(base64.urlsafe_b64encode(json.dumps({'genesys':g,'cinema':True,'cinemaTerms':'2026-12-19','acceptedAt':n}).encode()).decode().rstrip('='))")
 adb forward tcp:$PORT tcp:$PORT >/dev/null
-curl -s -o /dev/null -w "[emu] richiesta estranea: %{http_code}\n" -H "Host: evil.example:$PORT" "http://127.0.0.1:$PORT/genesys-login?nonce=$NONCE&token=$PASS"
-curl -s -o /dev/null -w "[emu] codice sbagliato: %{http_code}\n" -H "Host: 127.0.0.1:$PORT" "http://127.0.0.1:$PORT/genesys-login?nonce=00000000000000000000000000000000&token=$PASS"
-R=$(curl -s -H "Host: 127.0.0.1:$PORT" "http://127.0.0.1:$PORT/genesys-login?nonce=$NONCE&token=$PASS&consent=$CONS")
+curl -s -m 15 -o /dev/null -w "[emu] richiesta estranea: %{http_code}\n" -H "Host: evil.example:$PORT" "http://127.0.0.1:$PORT/genesys-login?nonce=$NONCE&token=$PASS"
+curl -s -m 15 -o /dev/null -w "[emu] codice sbagliato: %{http_code}\n" -H "Host: 127.0.0.1:$PORT" "http://127.0.0.1:$PORT/genesys-login?nonce=00000000000000000000000000000000&token=$PASS"
+R=$(curl -s -m 15 -H "Host: 127.0.0.1:$PORT" "http://127.0.0.1:$PORT/genesys-login?nonce=$NONCE&token=$PASS&consent=$CONS")
 echo "$R" | grep -q "genesyscinema" && log "pagina «collegato» con il pulsante Torna all'app" || bad "risposta del ricevitore: ${R:0:120}"
 unset PASS
 # "Torna all'app"
-adb shell am start -W -a android.intent.action.VIEW -d genesyscinema://login >/dev/null; sleep 6
+timeout 30 adb shell am start -W -a android.intent.action.VIEW -d genesyscinema://login >/dev/null; sleep 6
 attach >/dev/null || true
 waitjs "!!document.querySelector('.hdr .avatar') && !document.querySelector('dialog[open]')" 15 && log "app collegata all'account" || bad "accesso non arrivato nella pagina"
 js "(() => { const c = JSON.parse(localStorage.getItem('gc.consent') || 'null'); return !!c && c.cinema === true && JSON.parse(localStorage.getItem('gc.pass')).startsWith('GA1.'); })()" | grep -q true && log "pass e consenso salvati sul telefono" || bad "pass o consenso mancanti"
@@ -79,7 +79,7 @@ js "(() => { const a = document.createElement('a'); a.href = 'https://genesys.te
 js "location.host" | sed 's/^/[emu] l app resta su: /'
 adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity" | sed 's/^ */[emu] dopo il link esterno: /'
 shot link-esterno
-adb shell am start -W -n $ACT >/dev/null; sleep 3
+timeout 30 adb shell am start -W -n $ACT >/dev/null; sleep 3
 # ---------- senza rete: pagina in 30 lingue ----------
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
 js "(location.reload(), true)" >/dev/null; sleep 6; shot senza-rete

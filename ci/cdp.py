@@ -5,7 +5,7 @@ import json, sys, urllib.request
 import websocket
 targets = json.load(urllib.request.urlopen('http://127.0.0.1:9222/json', timeout=10))
 page = [t for t in targets if t.get('type') == 'page'] or targets
-ws = websocket.create_connection(page[0]['webSocketDebuggerUrl'], timeout=60, suppress_origin=True)
+ws = websocket.create_connection(page[0]['webSocketDebuggerUrl'], timeout=15, suppress_origin=True)
 ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': sys.argv[1], 'awaitPromise': True, 'returnByValue': True, 'userGesture': '--gesture' in sys.argv}}))
 while True:
     m = json.loads(ws.recv())
