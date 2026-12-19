@@ -87,11 +87,11 @@ shot link-esterno
 timeout 30 adb shell am start -W -n $ACT >/dev/null; sleep 3
 # ---------- senza rete: pagina in 30 lingue ----------
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
-js "(location.href = location.origin + '/x-offline-' + Date.now(), true)" >/dev/null; sleep 6; shot senza-rete
-js "location.protocol" | grep -q file && log "pagina senza rete mostrata" || log "nota: senza rete il sito è venuto dalla copia sul telefono"
+js "(location.reload(), true)" >/dev/null; sleep 8; shot senza-rete
+js "location.protocol + ' ' + document.body.innerText.slice(0, 80).replace(/\\n/g, ' ')" | sed 's/^/[emu] senza rete: /'
 
 adb shell svc wifi enable; adb shell svc data enable; sleep 12
-js "location.protocol" | grep -q file && { js "(document.getElementById('r').click(), true)" >/dev/null; sleep 8; }
+sleep 10; js "!!document.querySelector('.hero')" | grep -q true || { js "(location.reload(), true)" >/dev/null; sleep 10; }
 attach >/dev/null || true
 js "location.host + ' ' + !!document.querySelector('.hero')" | sed 's/^/[emu] dopo Riprova: /'
 shot dopo-riprova
