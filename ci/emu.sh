@@ -80,7 +80,10 @@ if len(tabs)>=3:
 PY
 ); [ -n "$xy" ] && adb shell input tap $xy; }
 
+# t42: the emulator sometimes starts without network ("Nessuna connessione"): wait for it before the app needs it
+net(){ for i in $(seq 1 60); do adb shell ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 && { log "rete pronta"; return 0; }; sleep 2; done; log "rete non pronta dopo 2 minuti"; }
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
+net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
 # 0.2.9 (20 dic): Corona GENESYS — codice monouso nelle impostazioni, festa, numero, tema oro, segni sulle locandine,
 # Closed Beta inclusa, giochi riservati alla Corona, rinuncia. Il codice di prova e il pass non vengono mai scritti nel log.
@@ -91,7 +94,10 @@ log "pass di prova: ${#PASS} caratteri · codice di prova: ${#CODE} caratteri"
 FLAGS="minuus:crown,7th-day:alpha"
 adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'" --es genesys_test_flags "$FLAGS" --es genesys_test_installed "7th-day,minuus"
 unset PASS
-sleep 14; shot home; texts
+sleep 14
+for k in 1 2 3; do has "Nessuna connessione" || break; log "home senza rete: riprovo ($k)"; net; adb shell am force-stop $PKG; sleep 2
+  adb shell am start -W -n $ACT --es genesys_test_flags "$FLAGS" --es genesys_test_installed "7th-day,minuus" >/dev/null; sleep 14; done
+shot home; texts
 check "home: segno Corona sulle locandine (Closed Beta / Solo Corona)" 'content-desc="Solo Corona"'
 nocheck "home senza numero di corona (non ancora riscattata)" 'text="#[0-9]'
 dump; grep -q "Novità di GENESYS" /tmp/ui.xml && ko "novità mostrate alla prima installazione" || ok "prima installazione: nessuna finestra novità"
