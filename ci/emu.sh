@@ -38,8 +38,9 @@ PY
   log "tocco '$1' a $xy"; adb shell input tap $xy; }
 waitfor(){ for i in $(seq 1 ${2:-30}); do dump && grep -q "$1" /tmp/ui.xml && return 0; sleep 2; done; log "attesa scaduta: $1"; return 1; }
 texts(){ dump && anr; python3 -c "
-import xml.etree.ElementTree as ET
-print(' | '.join(n.get('text') for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('text'))[:1500])"; }
+import re,xml.etree.ElementTree as ET
+t=' | '.join(n.get('text') for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('text'))
+print(re.sub(r'GNSY[- ]?[A-Z0-9 -]*', 'GNSY-(codice nascosto)', t)[:1500])"; }
 pos(){ dump >/dev/null; python3 - "$@" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
 want=sys.argv[1:]; got=[]
@@ -69,6 +70,11 @@ switchstate(){ dump >/dev/null; python3 -c "
 import xml.etree.ElementTree as ET
 print(next((n.get('checked') for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('checkable')=='true'),'none'))"; }
 hidekb(){ adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent 4; sleep 1; }; return 0; }
+typecode(){ local part; for part in ${1//-/ }; do adb shell input text "$part"; sleep 0.8; done; }
+fieldlen(){ dump >/dev/null; python3 -c "
+import xml.etree.ElementTree as ET
+print(next((len((n.get('text') or '').replace('-','').replace(' ','')) for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('class')=='android.widget.EditText'),-1))"; }
+entercode(){ local k; for k in 1 2 3; do clearfield; typecode "$1"; hidekb; [ "$(fieldlen)" = "$2" ] && { log "codice scritto per intero ($2 caratteri)"; return 0; }; log "codice scritto male ($(fieldlen) caratteri): riprovo"; done; return 1; }
 clearfield(){ tapnode edit; sleep 1; adb shell input keyevent KEYCODE_MOVE_END; adb shell input keyevent $(printf "67 %.0s" $(seq 1 32)); }
 tab(){ dump >/dev/null; local xy; xy=$(python3 - "$1" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
@@ -116,10 +122,10 @@ check "impostazioni: nota privacy della Corona" 'Il server GENESYS conserva solo
 tapnode edit; sleep 1; adb shell input text "GNSY-AB12"; hidekb; tap "=Riscatta"; sleep 2; shot codice-corto
 check "codice corto: messaggio" 'Codice non valido: controlla di averlo scritto bene.'
 # codice sbagliato di 16 caratteri: risponde il server
-clearfield; adb shell input text "GNSY-AAAA-BBBB-CCCC-DDDD"; hidekb; tap "=Riscatta"; sleep 5; shot codice-sbagliato
+entercode "GNSY-AAAA-BBBB-CCCC-DDDD" 20; tap "=Riscatta"; sleep 5; shot codice-sbagliato
 check "codice sbagliato: il server risponde non valido" 'Codice non valido: controlla di averlo scritto bene.'
 # codice di prova vero
-clearfield; adb shell input text "$CODE"; unset CODE; hidekb; tap "=Riscatta"; sleep 6; shot festa; texts
+entercode "$CODE" 20 || ko "codice di prova non scritto per intero"; unset CODE; tap "=Riscatta"; sleep 6; shot festa; texts
 check "festa: numero della corona" 'text="Corona #[0-9]'
 check "festa: benvenuto" 'La corona è tua, per sempre.'
 sleep 2; shot festa-2
