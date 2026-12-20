@@ -83,8 +83,11 @@ ns=[]
 for n in ET.parse('/tmp/ui.xml').iter('node'):
     if n.get('text'):
         a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); ns.append(((b+d)//2,(a+c)//2,n))
-low=max(y for y,_,_ in ns) if ns else 0
-row=sorted([(x,y) for y,x,_ in ns if abs(y-low)<40])
+IT=['ESPLORA','LA MIA LIBRERIA','IMPOSTAZIONI']
+row=sorted([(x,y) for y,x,n in ns if n.get('text') in IT and y>1700])
+if len(row)!=3:
+    low=max(y for y,_,_ in ns) if ns else 0
+    row=sorted([(x,y) for y,x,_ in ns if abs(y-low)<40])
 if sys.argv[2]=='rtl': row=row[::-1]
 i=int(sys.argv[1])
 if len(row)==3: print(row[i][0],row[i][1])
