@@ -40,16 +40,6 @@ waitfor(){ for i in $(seq 1 ${2:-30}); do dump && grep -q "$1" /tmp/ui.xml && re
 texts(){ dump && anr; python3 -c "
 import xml.etree.ElementTree as ET
 print(' | '.join(n.get('text') for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('text'))[:1500])"; }
-
-adb install -r -g /tmp/test/genesys-debug.apk || exit 1
-adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
-log "disegno del telefono di prova: $(adb shell getprop debug.hwui.renderer) / $(adb shell getprop ro.hardware.vulkan) / $(adb shell getprop debug.renderengine.backend)"
-# 0.2.6 (14 dic): nuova grafica (acciaio, riflessi, Oxanium + Jura): Home con gioco in evidenza, tutti i giochi, pagina del gioco
-adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; shot lingua-scelta; tap "Continua"; sleep 3; shot accesso
-AID=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq '.[] | select(.name=="ci-pass.txt") | .id' | head -1)
-PASS=$(gh api "repos/$REPO/releases/assets/$AID" -H "Accept: application/octet-stream" | tr -d '\n\r ')
-log "pass di prova: ${#PASS} caratteri"
-# 0.2.8 (16 dic): solo la Home (niente "Tutti i giochi"), libreria con mini locandine, ricerca e ordine
 pos(){ dump >/dev/null; python3 - "$@" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
 want=sys.argv[1:]; got=[]
@@ -60,66 +50,121 @@ for n in ET.parse('/tmp/ui.xml').iter('node'):
 print(' > '.join(t for _,_,t in sorted(got)))
 PY
 }
-adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"
+OK=0; KO=0
+ok(){ OK=$((OK+1)); log "OK  $*"; }
+ko(){ KO=$((KO+1)); log "ERRORE: $*"; }
+has(){ dump >/dev/null; anr; grep -q "$1" /tmp/ui.xml; }
+check(){ if has "$2"; then ok "$1"; else ko "$1 (manca: $2)"; fi; }
+nocheck(){ if has "$2"; then ko "$1 (c'è ancora: $2)"; else ok "$1"; fi; }
+# tap the n-th node of a class or attribute (EditText, checkable switch)
+tapnode(){ dump >/dev/null; local xy; xy=$(python3 - "$1" <<'PY'
+import sys,re,xml.etree.ElementTree as ET
+k=sys.argv[1]
+for n in ET.parse('/tmp/ui.xml').iter('node'):
+    if (k=='edit' and n.get('class')=='android.widget.EditText') or (k=='switch' and n.get('checkable')=='true'):
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); print((a+c)//2,(b+d)//2); break
+PY
+); [ -n "$xy" ] || { log "non trovato: $1"; return 1; }; adb shell input tap $xy; }
+switchstate(){ dump >/dev/null; python3 -c "
+import xml.etree.ElementTree as ET
+print(next((n.get('checked') for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('checkable')=='true'),'none'))"; }
+hidekb(){ adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent 4; sleep 1; }; return 0; }
+clearfield(){ tapnode edit; sleep 1; adb shell input keyevent KEYCODE_MOVE_END; adb shell input keyevent $(printf "67 %.0s" $(seq 1 32)); }
+tab(){ dump >/dev/null; local xy; xy=$(python3 - "$1" <<'PY'
+import sys,re,xml.etree.ElementTree as ET
+ns=[n for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('text')]
+tabs=sorted([n for n in ns if int(re.findall(r'\d+',n.get('bounds'))[1])>1900], key=lambda n:int(re.findall(r'\d+',n.get('bounds'))[0]))
+i=int(sys.argv[1])
+if len(tabs)>=3:
+    a,b,c,d=map(int,re.findall(r'\d+',tabs[i].get('bounds'))); print((a+c)//2,(b+d)//2)
+PY
+); [ -n "$xy" ] && adb shell input tap $xy; }
+
+adb install -r -g /tmp/test/genesys-debug.apk || exit 1
+adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
+# 0.2.9 (20 dic): Corona GENESYS — codice monouso nelle impostazioni, festa, numero, tema oro, segni sulle locandine,
+# Closed Beta inclusa, giochi riservati alla Corona, rinuncia. Il codice di prova e il pass non vengono mai scritti nel log.
+adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; tap "Continua"; sleep 3; shot accesso
+vault(){ local id; id=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq ".[] | select(.name==\"$1\") | .id" | head -1); [ -n "$id" ] && gh api "repos/$REPO/releases/assets/$id" -H "Accept: application/octet-stream" | tr -d '\n\r '; }
+PASS=$(vault ci-pass.txt); CODE=$(vault ci-crown.txt)
+log "pass di prova: ${#PASS} caratteri · codice di prova: ${#CODE} caratteri"
+FLAGS="minuus:crown,7th-day:alpha"
+adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'" --es genesys_test_flags "$FLAGS" --es genesys_test_installed "7th-day,minuus"
+unset PASS
 sleep 14; shot home; texts
-dump; anr; grep -q "Novità di GENESYS" /tmp/ui.xml && log "ERRORE: novità mostrate alla prima installazione" || log "prima installazione: nessuna finestra novità (giusto)"
-grep -q 'TUTTI I GIOCHI' /tmp/ui.xml && log "ERRORE: la home mostra ancora TUTTI I GIOCHI" || log "home senza TUTTI I GIOCHI (giusto)"
-grep -q 'content-desc="Cerca un gioco"' /tmp/ui.xml && log "ERRORE: la home ha ancora la lente" || log "home senza lente (giusto)"
-grep -q 'DISPONIBILE' /tmp/ui.xml && log "home: sezione DISPONIBILE ok" || log "ERRORE: home senza DISPONIBILE"
-adb shell input swipe 500 1700 500 900 500; sleep 2; shot home-file; texts
-tap "=IN LAVORAZIONE" && sleep 2; dump; grep -q 'GENESYS · 30' /tmp/ui.xml && log "ERRORE: il titolo di sezione apre ancora tutti i giochi" || log "titolo di sezione non apre altre pagine (giusto)"
-adb shell input swipe 500 1700 500 700 500; sleep 2; shot home-file2; texts
-dump; grep -q 'PREVISTO' /tmp/ui.xml && log "home: sezione PREVISTO ok" || log "nota: PREVISTO non in questa schermata"
-adb shell input swipe 500 700 500 1900 300; sleep 1; adb shell input swipe 500 700 500 1900 300; sleep 2
-tap "=7TH DAY" && sleep 3; shot pagina-7th-day; texts
-dump; grep -q 'PIATTAFORME' /tmp/ui.xml && grep -q 'PREZZO' /tmp/ui.xml && grep -q 'GRATIS' /tmp/ui.xml && log "pagina: riquadri ok" || log "ERRORE: riquadri della pagina"
-adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-7th-day-2; texts
-grep -qi 'Scarica gratis' /tmp/ui.xml || { dump; grep -qi 'Scarica gratis' /tmp/ui.xml; } && log "pagina: tasto Scarica gratis ok" || log "ERRORE: tasto Scarica gratis non trovato"
-adb shell input keyevent 4; sleep 2; shot ritorno-home
-dump; grep -q 'DISPONIBILE' /tmp/ui.xml && ! grep -q 'PIATTAFORME' /tmp/ui.xml && log "indietro: di nuovo sulla home ok" || log "ERRORE: indietro non torna alla home"
-tap "LA MIA LIBRERIA" && sleep 2; shot libreria-vuota; texts
-dump; grep -q 'La libreria è ancora vuota.' /tmp/ui.xml && log "libreria vuota: messaggio ok" || log "ERRORE: libreria vuota senza messaggio"
-tap "IMPOSTAZIONI" && sleep 2; shot impostazioni; texts
-# libreria con due giochi (solo build di prova: 7TH DAY aggiornato, Minuus con un aggiornamento)
+check "home: segno Corona sulle locandine (Closed Beta / Solo Corona)" 'content-desc="Solo Corona"'
+nocheck "home senza numero di corona (non ancora riscattata)" 'text="#[0-9]'
+dump; grep -q "Novità di GENESYS" /tmp/ui.xml && ko "novità mostrate alla prima installazione" || ok "prima installazione: nessuna finestra novità"
+tab 1; sleep 3; shot libreria; texts
+M=$(grep -o 'content-desc="Solo Corona"' /tmp/ui.xml | wc -l); [ "$M" -ge 2 ] && ok "libreria: segno su 7TH DAY e Minuus ($M)" || ko "libreria: segni Corona $M (attesi 2)"
+tap "=Minuus" && sleep 3; shot minuus-bloccato; texts
+check "Minuus (solo Corona): riquadro SOLO CORONA" 'text="SOLO CORONA"'
+check "Minuus: spiegazione" 'Riservato a chi ha la Corona GENESYS'
+nocheck "Minuus: niente tasto Gioca senza corona" 'text="GIOCA"'
+tap "Hai un codice Corona?" && sleep 3; shot impostazioni-corona; texts
+check "il tasto porta alle impostazioni con la Corona" 'text="Hai un codice Corona?"'
+check "impostazioni: tasto RISCATTA" 'text="RISCATTA"'
+check "impostazioni: nota privacy della Corona" 'Il server GENESYS conserva solo il numero della corona'
+# codice corto: errore senza chiedere al server
+tapnode edit; sleep 1; adb shell input text "GNSY-AB12"; hidekb; tap "=Riscatta"; sleep 2; shot codice-corto
+check "codice corto: messaggio" 'Codice non valido: controlla di averlo scritto bene.'
+# codice sbagliato di 16 caratteri: risponde il server
+clearfield; adb shell input text "GNSY-AAAA-BBBB-CCCC-DDDD"; hidekb; tap "=Riscatta"; sleep 5; shot codice-sbagliato
+check "codice sbagliato: il server risponde non valido" 'Codice non valido: controlla di averlo scritto bene.'
+# codice di prova vero
+clearfield; adb shell input text "$CODE"; unset CODE; hidekb; tap "=Riscatta"; sleep 6; shot festa; texts
+check "festa: numero della corona" 'text="Corona #[0-9]'
+check "festa: benvenuto" 'La corona è tua, per sempre.'
+sleep 2; shot festa-2
+tap "=Continua"; sleep 2; shot corona-mia; texts
+check "carta: la tua corona" 'text="LA TUA CORONA"'
+check "carta: numero" 'text="Corona #[0-9]'
+check "carta: data" 'text="dal '
+check "carta: vantaggi" 'Closed Beta e demo in anteprima, senza codice invito'
+nocheck "carta: niente campo del codice" 'text="RISCATTA"'
+[ "$(switchstate)" = "true" ] && ok "tema oro acceso" || ko "tema oro non acceso"
+adb shell input swipe 500 1600 500 900 400; sleep 2; shot corona-mia-2
+check "carta: rinuncia" 'text="Rinuncia alla corona"'
+tab 0; sleep 3; shot home-oro; texts
+check "home: numero della corona in alto" 'text="#[0-9]'
+tab 1; sleep 2; tap "=7TH DAY" && sleep 3; adb shell input swipe 500 1700 500 700 500; sleep 2; shot 7th-day-closed-beta; texts
+check "7TH DAY (Closed Beta): inclusa con la corona" 'Con la tua corona la Closed Beta è inclusa.'
+check "7TH DAY: tasto GIOCA" 'text="GIOCA"'
+adb shell input keyevent 4; sleep 2; tap "=Minuus" && sleep 3; adb shell input swipe 500 1700 500 700 500; sleep 2; shot minuus-sbloccato; texts
+nocheck "Minuus: riquadro bloccato tolto" 'text="SOLO CORONA"'
+check "Minuus: tasto GIOCA con la corona" 'text="GIOCA"'
+adb shell input keyevent 4; sleep 2
+tab 2; sleep 3; tapnode switch; sleep 2; shot oro-spento
+[ "$(switchstate)" = "false" ] && ok "tema oro spento" || ko "tema oro non si spegne"
+tab 0; sleep 2; shot home-senza-oro; tab 2; sleep 2; tapnode switch; sleep 1
+[ "$(switchstate)" = "true" ] && ok "tema oro riacceso" || ko "tema oro non si riaccende"
+# riaperta senza pass di prova: la corona resta (è nel pass nuovo)
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_flags "$FLAGS"; sleep 6; tab 2; sleep 3; shot riaperta
+check "riaperta: corona ancora sull'account" 'text="LA TUA CORONA"'
+for L in ar de ja; do
+  adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $L --es genesys_test_flags "$FLAGS" >/dev/null; sleep 6
+  shot home-$L; tab 2; sleep 3; shot corona-$L; texts
+done
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language it; sleep 6; tab 2; sleep 3
+adb shell input swipe 500 1600 500 900 400; sleep 2
+tap "=Rinuncia alla corona" && sleep 2; shot rinuncia-domanda; texts
+check "rinuncia: domanda con il numero" 'Rinunciare per sempre alla Corona #'
+tap "=Rinuncia alla corona"; sleep 6; shot rinuncia-fatta; texts
+check "dopo la rinuncia: di nuovo il campo del codice" 'text="RISCATTA"'
+check "dopo la rinuncia: messaggio" 'Hai rinunciato alla corona.'
+tab 0; sleep 3; shot home-dopo-rinuncia
+nocheck "home: numero tolto dopo la rinuncia" 'text="#[0-9]'
+# novità 0.2.9 una volta (da 0.2.8)
 adb shell am force-stop $PKG; sleep 1
-adb shell am start -W -n $ACT --es genesys_test_installed "7th-day,minuus:1"; sleep 6
-tap "LA MIA LIBRERIA" && sleep 3; shot libreria; texts
-dump; grep -q 'GENESYS · 2' /tmp/ui.xml && log "libreria: 2 giochi ok" || log "ERRORE: libreria senza i 2 giochi"
-grep -q 'text="AGGIORNA"' /tmp/ui.xml && log "libreria: AGGIORNA su Minuus ok" || log "ERRORE: libreria senza AGGIORNA"
-O=$(pos "7TH DAY" "Minuus"); [ "$O" = "7TH DAY > Minuus" ] && log "ordine A–Z ok ($O)" || log "ERRORE: ordine A–Z ($O)"
-tap "Cerca un gioco" && sleep 1; adb shell input text "min"; sleep 2; shot libreria-cerca
-dump; grep -q 'text="Minuus"' /tmp/ui.xml && ! grep -q 'text="7TH DAY"' /tmp/ui.xml && log "ricerca nella libreria ok" || log "ERRORE: ricerca nella libreria"
-for k in 1 2 3; do adb shell input keyevent 67; done; adb shell input keyevent 4; sleep 2
-tap "Titolo: A–Z" && sleep 1; shot ordine-menu; tap "=Titolo: Z–A"; sleep 2; shot libreria-za
-O=$(pos "7TH DAY" "Minuus"); [ "$O" = "Minuus > 7TH DAY" ] && log "ordine Z–A ok ($O)" || log "ERRORE: ordine Z–A ($O)"
-tap "Titolo: Z–A" && sleep 1; tap "=Ultimi aggiunti"; sleep 2; shot libreria-recenti
-O=$(pos "7TH DAY" "Minuus"); [ "$O" = "Minuus > 7TH DAY" ] && log "ordine ultimi aggiunti ok ($O)" || log "ERRORE: ordine ultimi aggiunti ($O)"
-tap "=Minuus" && sleep 3; shot pagina-minuus; adb shell input swipe 500 1700 500 700 500; sleep 2; shot pagina-minuus-2; texts
-adb shell input keyevent 4; sleep 2; dump; grep -q 'GENESYS · 2' /tmp/ui.xml && log "indietro: di nuovo sulla libreria ok" || log "ERRORE: indietro non torna alla libreria"
-# novità 0.2.8 una volta (da 0.2.7)
-adb shell am force-stop $PKG; sleep 1
-adb shell am start -W -n $ACT --es genesys_test_seen 0.2.7 --es genesys_test_language it; sleep 5; shot novita-028; texts
-dump; anr; grep -q "Novità di GENESYS 0.2.8" /tmp/ui.xml && log "novità 0.2.8 mostrate: ok" || log "ERRORE: novità 0.2.8 non mostrate"
-grep -q "mini locandine con riflesso" /tmp/ui.xml && log "novità 0.2.8: testo ok" || log "ERRORE: testo novità 0.2.8"
-grep -q "direttamente dai giochi" /tmp/ui.xml && log "ERRORE: da 0.2.7 mostra anche 0.2.7" || log "da 0.2.7: solo 0.2.8 (giusto)"
+adb shell am start -W -n $ACT --es genesys_test_seen 0.2.8 --es genesys_test_language it; sleep 5; shot novita-029; texts
+check "novità 0.2.9 mostrate" 'Novità di GENESYS 0.2.9'
+check "novità 0.2.9: Corona" 'Corona GENESYS: inserisci il tuo codice monouso'
+nocheck "da 0.2.8: solo 0.2.9" 'mini locandine con riflesso'
 tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
-dump; anr; grep -q "Novità di GENESYS" /tmp/ui.xml && log "ERRORE: novità mostrate due volte" || log "riaperta: novità non ripetute (giusto)"
-for L in ar de ru ja; do
-  adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $L --es genesys_test_installed "7th-day,minuus:1" >/dev/null; sleep 6; shot home-$L; texts
-  adb shell input swipe 500 1700 500 900 500; sleep 2; shot home-$L-2
-  python3 - <<'PY' > /tmp/libxy; xy=$(cat /tmp/libxy); [ -n "$xy" ] && adb shell input tap $xy; sleep 2; shot libreria-$L; texts
-import re,xml.etree.ElementTree as ET
-try:
-    ns=[n for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('text')]
-    # il secondo pulsante del menu in basso = libreria (in ogni lingua)
-    tabs=sorted([n for n in ns if int(re.findall(r'\d+',n.get('bounds'))[1])>1900], key=lambda n:int(re.findall(r'\d+',n.get('bounds'))[0]))
-    if len(tabs)>=3:
-        a,b,c,d=map(int,re.findall(r'\d+',tabs[1].get('bounds'))); print((a+c)//2,(b+d)//2)
-except Exception: pass
-PY
-done
-adb logcat -d -t 600 | grep -iE "genesys|AndroidRuntime|FATAL" | tail -80 > $S/logcat.txt
-grep -E "FATAL|AndroidRuntime" $S/logcat.txt | head -8
+nocheck "riaperta: novità non ripetute" 'Novità di GENESYS'
+adb logcat -d -t 800 | grep -iE "genesys|AndroidRuntime|FATAL" | tail -80 > $S/logcat.txt
+if grep -qE "FATAL|AndroidRuntime" $S/logcat.txt; then grep -E "FATAL|AndroidRuntime" $S/logcat.txt | head -8; ko "errori nel registro di sistema"; else ok "nessun crash nel registro"; fi
+log "RISULTATO: $OK OK, $KO ERRORI"
 cd /tmp && zip -qr emu-shots${VAR:+-$VAR}.zip shots && ls -l emu-shots${VAR:+-$VAR}.zip
 bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/emu-shots${VAR:+-$VAR}.zip
