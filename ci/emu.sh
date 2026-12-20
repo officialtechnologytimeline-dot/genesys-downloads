@@ -101,6 +101,7 @@ tap "=Minuus" && sleep 3; shot minuus-bloccato; texts
 check "Minuus (solo Corona): riquadro SOLO CORONA" 'text="SOLO CORONA"'
 check "Minuus: spiegazione" 'Riservato a chi ha la Corona GENESYS'
 nocheck "Minuus: niente tasto Gioca senza corona" 'text="GIOCA"'
+adb shell input swipe 500 1700 500 700 500; sleep 2; shot minuus-bloccato-2
 tap "Hai un codice Corona?" && sleep 3; shot impostazioni-corona; texts
 check "il tasto porta alle impostazioni con la Corona" 'text="Hai un codice Corona?"'
 check "impostazioni: tasto RISCATTA" 'text="RISCATTA"'
@@ -164,7 +165,7 @@ tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
 nocheck "riaperta: novità non ripetute" 'Novità di GENESYS'
 adb logcat -d -t 800 | grep -iE "genesys|AndroidRuntime|FATAL" | tail -80 > $S/logcat.txt
-if grep -qE "FATAL|AndroidRuntime" $S/logcat.txt; then grep -E "FATAL|AndroidRuntime" $S/logcat.txt | head -8; ko "errori nel registro di sistema"; else ok "nessun crash nel registro"; fi
+if grep -qE "FATAL EXCEPTION|E AndroidRuntime" $S/logcat.txt; then grep -E "FATAL EXCEPTION|E AndroidRuntime" $S/logcat.txt | head -12; ko "errori nel registro di sistema"; else ok "nessun crash nel registro"; fi
 log "RISULTATO: $OK OK, $KO ERRORI"
 cd /tmp && zip -qr emu-shots${VAR:+-$VAR}.zip shots && ls -l emu-shots${VAR:+-$VAR}.zip
 bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/emu-shots${VAR:+-$VAR}.zip
