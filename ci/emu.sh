@@ -58,7 +58,7 @@ has(){ dump >/dev/null; anr; grep -q "$1" /tmp/ui.xml; }
 check(){ if has "$2"; then ok "$1"; else ko "$1 (manca: $2)"; fi; }
 nocheck(){ if has "$2"; then ko "$1 (c'è ancora: $2)"; else ok "$1"; fi; }
 # tap the n-th node of a class or attribute (EditText, checkable switch)
-tapnode(){ dump >/dev/null; local xy; xy=$(python3 - "$1" <<'PY'
+tapnode(){ dump >/dev/null; anr; local xy; xy=$(python3 - "$1" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
 k=sys.argv[1]
 for n in ET.parse('/tmp/ui.xml').iter('node'):
@@ -66,12 +66,12 @@ for n in ET.parse('/tmp/ui.xml').iter('node'):
         a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); print((a+c)//2,(b+d)//2); break
 PY
 ); [ -n "$xy" ] || { log "non trovato: $1"; return 1; }; adb shell input tap $xy; }
-switchstate(){ dump >/dev/null; python3 -c "
+switchstate(){ dump >/dev/null; anr; python3 -c "
 import xml.etree.ElementTree as ET
 print(next((n.get('checked') for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('checkable')=='true'),'none'))"; }
 hidekb(){ adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent 4; sleep 1; }; return 0; }
 typecode(){ local part; for part in ${1//-/ }; do adb shell input text "$part"; sleep 0.8; done; }
-fieldlen(){ dump >/dev/null; python3 -c "
+fieldlen(){ dump >/dev/null; anr; python3 -c "
 import xml.etree.ElementTree as ET
 print(next((len((n.get('text') or '').replace('-','').replace(' ','')) for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('class')=='android.widget.EditText'),-1))"; }
 entercode(){ local k; for k in 1 2 3; do clearfield; typecode "$1"; hidekb; [ "$(fieldlen)" = "$2" ] && { log "codice scritto per intero ($2 caratteri)"; return 0; }; log "codice scritto male ($(fieldlen) caratteri): riprovo"; done; return 1; }
@@ -89,6 +89,8 @@ PY
 # t42: the emulator sometimes starts without network ("Nessuna connessione"): wait for it before the app needs it
 net(){ for i in $(seq 1 60); do adb shell ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 && { log "rete pronta"; return 0; }; sleep 2; done; log "rete non pronta dopo 2 minuti"; }
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
+# t44: slow emulator, "isn't responding" windows over everything (also of the system launcher): do not show them
+adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
 net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
 # 0.2.9 (20 dic): Corona GENESYS — codice monouso nelle impostazioni, festa, numero, tema oro, segni sulle locandine,
