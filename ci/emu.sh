@@ -76,18 +76,21 @@ import xml.etree.ElementTree as ET
 print(next((len((n.get('text') or '').replace('-','').replace(' ','')) for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('class')=='android.widget.EditText'),-1))"; }
 entercode(){ local k; for k in 1 2 3; do clearfield; typecode "$1"; hidekb; [ "$(fieldlen)" = "$2" ] && { log "codice scritto per intero ($2 caratteri)"; return 0; }; log "codice scritto male ($(fieldlen) caratteri): riprovo"; done; return 1; }
 clearfield(){ tapnode edit; sleep 1; adb shell input keyevent KEYCODE_MOVE_END; adb shell input keyevent $(printf "67 %.0s" $(seq 1 32)); }
-tab(){ dump >/dev/null; local xy; xy=$(python3 - "$1" <<'PY'
+# bottom menu: the three labels on the lowest row of text (t45: after scrolling, "Privacy" was taken for a tab and opened Chrome)
+tab(){ dump >/dev/null; anr; local xy; xy=$(python3 - "$1" "${2:-}" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
-ns=[n for n in ET.parse('/tmp/ui.xml').iter('node') if n.get('text')]
-tabs=sorted([n for n in ns if int(re.findall(r'\d+',n.get('bounds'))[1])>1900], key=lambda n:int(re.findall(r'\d+',n.get('bounds'))[0]))
+ns=[]
+for n in ET.parse('/tmp/ui.xml').iter('node'):
+    if n.get('text'):
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); ns.append(((b+d)//2,(a+c)//2,n))
+low=max(y for y,_,_ in ns) if ns else 0
+row=sorted([(x,y) for y,x,_ in ns if abs(y-low)<40])
+if sys.argv[2]=='rtl': row=row[::-1]
 i=int(sys.argv[1])
-if len(tabs)>=3:
-    a,b,c,d=map(int,re.findall(r'\d+',tabs[i].get('bounds'))); print((a+c)//2,(b+d)//2)
+if len(row)==3: print(row[i][0],row[i][1])
 PY
-); [ -n "$xy" ] && adb shell input tap $xy; }
+); [ -n "$xy" ] && adb shell input tap $xy || log "menu in basso non trovato"; }
 
-# t42: the emulator sometimes starts without network ("Nessuna connessione"): wait for it before the app needs it
-net(){ for i in $(seq 1 60); do adb shell ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 && { log "rete pronta"; return 0; }; sleep 2; done; log "rete non pronta dopo 2 minuti"; }
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 # t44: slow emulator, "isn't responding" windows over everything (also of the system launcher): do not show them
 adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
@@ -158,7 +161,7 @@ adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesy
 check "riaperta: corona ancora sull'account" 'text="LA TUA CORONA"'
 for L in ar de ja; do
   adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $L --es genesys_test_flags "$FLAGS" >/dev/null; sleep 6
-  shot home-$L; tab 2; sleep 3; shot corona-$L; texts
+  shot home-$L; if [ "$L" = ar ]; then tab 2 rtl; else tab 2; fi; sleep 3; shot corona-$L; texts
 done
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language it; sleep 6; tab 2; sleep 3
 adb shell input swipe 500 1600 500 900 400; sleep 2
