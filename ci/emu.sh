@@ -126,6 +126,13 @@ tap "Hai un codice Corona?" && sleep 3; shot impostazioni-corona; texts
 check "il tasto porta alle impostazioni con la Corona" 'text="Hai un codice Corona?"'
 check "impostazioni: tasto RISCATTA" 'text="RISCATTA"'
 check "impostazioni: nota privacy della Corona" 'Il server GENESYS conserva solo il numero della corona'
+# 0.3.0: niente domanda automatica al server; senza corona c'è il tasto «Aggiorna stato» (corona presa su un altro dispositivo)
+adb shell input swipe 500 1500 500 1100 400; sleep 2; shot impostazioni-aggiorna; texts
+check "senza corona: tasto Aggiorna stato" 'text="Aggiorna stato"'
+tap "=Aggiorna stato"; sleep 5; texts
+check "Aggiorna stato senza corona: resta il campo del codice" 'text="RISCATTA"'
+nocheck "Aggiorna stato senza corona: nessuna corona inventata" 'text="LA TUA CORONA"'
+adb shell input swipe 500 1100 500 1500 400; sleep 2
 # codice corto: errore senza chiedere al server
 tapnode edit; sleep 1; adb shell input text "GNSY-AB12"; hidekb; tap "=Riscatta"; sleep 2; shot codice-corto
 check "codice corto: messaggio" 'Codice non valido: controlla di averlo scritto bene.'
@@ -180,6 +187,7 @@ adb shell am force-stop $PKG; sleep 1
 adb shell am start -W -n $ACT --es genesys_test_seen 0.2.8 --es genesys_test_language it; sleep 5; shot novita-029; texts
 check "novità 0.3.0 mostrate" 'Novità di GENESYS 0.3.0'
 check "novità 0.3.0: meno permessi" 'GENESYS chiede meno permessi ad Android'
+check "novità 0.3.0: nessuna chiamata automatica al server" 'non contatta più da sola il server GENESYS'
 check "novità 0.2.9 insieme: Corona" 'Corona GENESYS: inserisci il tuo codice monouso'
 nocheck "da 0.2.8: solo 0.2.9" 'mini locandine con riflesso'
 tap "Ho capito"; sleep 2
