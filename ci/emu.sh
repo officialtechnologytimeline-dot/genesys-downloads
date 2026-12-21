@@ -197,7 +197,7 @@ adb shell am start -W -n $ACT --es genesys_test_seen 0.2.9 --es genesys_test_lan
 check "novità 0.3.1 mostrate" 'Novità di GENESYS 0.3.1'
 check "novità 0.3.1: una volta per account" 'età e condizioni si confermano una volta sola per account'
 check "novità 0.3.1: tasto per togliere la conferma" 'Togli la conferma dal server'
-check "novità 0.3.0 insieme" 'Novità di GENESYS 0.3.0'
+check "novità 0.3.0 insieme" 'text="0.3.0"'
 nocheck "da 0.2.9: niente 0.2.9" 'Corona GENESYS: inserisci il tuo codice monouso'
 tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
