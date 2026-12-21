@@ -178,8 +178,9 @@ nocheck "home: numero tolto dopo la rinuncia" 'text="#[0-9]'
 # novità 0.2.9 una volta (da 0.2.8)
 adb shell am force-stop $PKG; sleep 1
 adb shell am start -W -n $ACT --es genesys_test_seen 0.2.8 --es genesys_test_language it; sleep 5; shot novita-029; texts
-check "novità 0.2.9 mostrate" 'Novità di GENESYS 0.2.9'
-check "novità 0.2.9: Corona" 'Corona GENESYS: inserisci il tuo codice monouso'
+check "novità 0.3.0 mostrate" 'Novità di GENESYS 0.3.0'
+check "novità 0.3.0: meno permessi" 'GENESYS chiede meno permessi ad Android'
+check "novità 0.2.9 insieme: Corona" 'Corona GENESYS: inserisci il tuo codice monouso'
 nocheck "da 0.2.8: solo 0.2.9" 'mini locandine con riflesso'
 tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
