@@ -182,14 +182,23 @@ check "dopo la rinuncia: di nuovo il campo del codice" 'text="RISCATTA"'
 check "dopo la rinuncia: messaggio" 'Hai rinunciato alla corona.'
 tab 0; sleep 3; shot home-dopo-rinuncia
 nocheck "home: numero tolto dopo la rinuncia" 'text="#[0-9]'
-# novità 0.2.9 una volta (da 0.2.8)
+# 0.3.1: età e condizioni una volta per account — il consenso dato qui viene scritto sul server una volta, poi si può togliere
+tab 2; sleep 3; shot impostazioni-conferma; texts
+check "conferma dell'account: riga nelle impostazioni" 'text="Età e condizioni confermate con il tuo account."'
+check "conferma dell'account: tasto per toglierla" 'text="Togli la conferma dal server"'
+tap "=Togli la conferma dal server"; sleep 6; shot conferma-tolta; texts
+check "conferma tolta: messaggio" 'Conferma tolta dal server'
+nocheck "conferma tolta: tasto sparito" 'text="Togli la conferma dal server"'
+check "conferma tolta: account ancora dentro (consenso dato qui)" 'text="Esci dall’account"'
+tab 0; sleep 2
+# novità 0.3.1 e 0.3.0 una volta (da 0.2.9)
 adb shell am force-stop $PKG; sleep 1
-adb shell am start -W -n $ACT --es genesys_test_seen 0.2.8 --es genesys_test_language it; sleep 5; shot novita-029; texts
-check "novità 0.3.0 mostrate" 'Novità di GENESYS 0.3.0'
-check "novità 0.3.0: meno permessi" 'GENESYS chiede meno permessi ad Android'
-check "novità 0.3.0: nessuna chiamata automatica al server" 'non contatta più da sola il server GENESYS'
-check "novità 0.2.9 insieme: Corona" 'Corona GENESYS: inserisci il tuo codice monouso'
-nocheck "da 0.2.8: solo 0.2.9" 'mini locandine con riflesso'
+adb shell am start -W -n $ACT --es genesys_test_seen 0.2.9 --es genesys_test_language it; sleep 5; shot novita-031; texts
+check "novità 0.3.1 mostrate" 'Novità di GENESYS 0.3.1'
+check "novità 0.3.1: una volta per account" 'età e condizioni si confermano una volta sola per account'
+check "novità 0.3.1: tasto per togliere la conferma" 'Togli la conferma dal server'
+check "novità 0.3.0 insieme" 'Novità di GENESYS 0.3.0'
+nocheck "da 0.2.9: niente 0.2.9" 'Corona GENESYS: inserisci il tuo codice monouso'
 tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
 nocheck "riaperta: novità non ripetute" 'Novità di GENESYS'
