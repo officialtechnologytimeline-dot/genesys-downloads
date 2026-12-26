@@ -98,6 +98,10 @@ PY
 hasi(){ dump >/dev/null; anr; grep -qi "$1" /tmp/ui.xml; }
 checki(){ if hasi "$2"; then ok "$1"; else ko "$1 (manca: $2)"; fi; }
 scrollup(){ adb shell input swipe 500 1600 500 700 400; sleep 2; }
+# t54: alla seconda apertura del Profilo la pagina si vede (foto) ma uiautomator non ne legge subito i testi: piccoli scorrimenti e nuovi tentativi
+webready(){ local i; for i in 1 2 3 4 5 6; do hasi "$1" && return 0; adb shell input swipe 540 1500 540 1380 250; sleep 1; adb shell input swipe 540 1380 540 1500 250; sleep 2; done; return 1; }
+# torna alla home: indietro finché compare il menu in basso, poi Esplora
+gohome(){ local i; for i in 1 2 3 4; do dump >/dev/null; grep -qE 'text="(ESPLORA|استكشف|探索|ENTDECKEN)"' /tmp/ui.xml && break; adb shell input keyevent 4; sleep 3; done; if [ "${1:-}" = rtl ]; then tab 0 rtl; else tab 0; fi; sleep 3; }
 
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
@@ -142,7 +146,7 @@ check "impostazioni: livello e medaglie" 'text="Livello 1 · Medaglie [0-9]*/50"
 check "impostazioni: tasto Vedi tutte" 'text="Vedi tutte"'
 nocheck "testo vecchio sui dati tolto" 'GENESYS non salva dati sui suoi server'
 # pagina del Profilo (stessa pagina di sito, PC e CINEMA)
-tap "=Vedi tutte"; sleep 6; shot profilo; texts
+tap "=Vedi tutte"; sleep 6; webready 'Attiva su tutti i dispositivi'; shot profilo; texts
 checki "Profilo: livello" 'LIVELLO'
 checki "Profilo: medaglia Benvenuto sbloccata (apertura di oggi contata)" 'Benvenuto'
 checki "Profilo: tasto Attiva su tutti i dispositivi" 'Attiva su tutti i dispositivi'
@@ -167,7 +171,7 @@ for L in ar ja de; do
   if [ "$L" = ar ]; then tab 2 rtl; else tab 2; fi; sleep 3; shot impostazioni-$L; texts
   P=$(python3 -c "import json;d=json.load(open('/tmp/p/genesys-android/app/src/main/assets/i18n.json'))['dict']['$L'];print(d['p.seeAll'])" 2>/dev/null)
   [ -n "$P" ] && tap "=$P" && sleep 6; shot profilo-$L; texts
-  adb shell input keyevent 4; sleep 2; if [ "$L" = ar ]; then tab 0 rtl; else tab 0; fi; sleep 3; shot home-$L
+  if [ "$L" = ar ]; then gohome rtl; else gohome; fi; shot home-$L
   LV=$(python3 -c "import json;d=json.load(open('/tmp/p/genesys-android/app/src/main/assets/i18n.json'))['dict']['$L'];print(d['p.level']+' ')" 2>/dev/null)
   check "home $L: chip con la parola Livello nella lingua" "content-desc=\"$LV"
 done
