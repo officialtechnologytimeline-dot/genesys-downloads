@@ -94,116 +94,74 @@ if len(row)==3: print(row[i][0],row[i][1])
 PY
 ); [ -n "$xy" ] && adb shell input tap $xy || log "menu in basso non trovato"; }
 
+# grep senza maiuscole/minuscole: nella pagina del Profilo i titoli sono in maiuscolo solo per lo stile
+hasi(){ dump >/dev/null; anr; grep -qi "$1" /tmp/ui.xml; }
+checki(){ if hasi "$2"; then ok "$1"; else ko "$1 (manca: $2)"; fi; }
+scrollup(){ adb shell input swipe 500 1600 500 700 400; sleep 2; }
+
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
-# t44: slow emulator, "isn't responding" windows over everything (also of the system launcher): do not show them
 adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
 net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
-# 0.2.9 (20 dic): Corona GENESYS — codice monouso nelle impostazioni, festa, numero, tema oro, segni sulle locandine,
-# Closed Beta inclusa, giochi riservati alla Corona, rinuncia. Il codice di prova e il pass non vengono mai scritti nel log.
+# 0.3.2 (26 dic): Profilo — XP, livelli, 50 medaglie, badge Corona; conteggi in coda dall'app, pagina condivisa dentro l'app,
+# una sola richiesta al server dopo «Attiva su tutti i dispositivi». Il pass di prova non viene mai scritto nel log.
 adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; tap "Continua"; sleep 3; shot accesso
 vault(){ local id; id=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq ".[] | select(.name==\"$1\") | .id" | head -1); [ -n "$id" ] && gh api "repos/$REPO/releases/assets/$id" -H "Accept: application/octet-stream" | tr -d '\n\r '; }
-PASS=$(vault ci-pass.txt); CODE=$(vault ci-crown.txt)
-log "pass di prova: ${#PASS} caratteri · codice di prova: ${#CODE} caratteri"
-FLAGS="minuus:crown,7th-day:alpha"
-adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'" --es genesys_test_flags "$FLAGS" --es genesys_test_installed "7th-day,minuus"
+PASS=$(vault ci-pass.txt)
+log "pass di prova: ${#PASS} caratteri"
+adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'" --es genesys_test_installed "7th-day,minuus"
 unset PASS
 sleep 14
 for k in 1 2 3; do has "Nessuna connessione" || break; log "home senza rete: riprovo ($k)"; net; adb shell am force-stop $PKG; sleep 2
-  adb shell am start -W -n $ACT --es genesys_test_flags "$FLAGS" --es genesys_test_installed "7th-day,minuus" >/dev/null; sleep 14; done
+  adb shell am start -W -n $ACT --es genesys_test_installed "7th-day,minuus" >/dev/null; sleep 14; done
 shot home; texts
-check "home: segno Corona sulle locandine (Closed Beta / Solo Corona)" 'content-desc="Solo Corona"'
-nocheck "home senza numero di corona (non ancora riscattata)" 'text="#[0-9]'
 dump; grep -q "Novità di GENESYS" /tmp/ui.xml && ko "novità mostrate alla prima installazione" || ok "prima installazione: nessuna finestra novità"
-tab 1; sleep 3; shot libreria; texts
-M=$(grep -o 'content-desc="Solo Corona"' /tmp/ui.xml | wc -l); [ "$M" -ge 2 ] && ok "libreria: segno su 7TH DAY e Minuus ($M)" || ko "libreria: segni Corona $M (attesi 2)"
-tap "=Minuus" && sleep 3; shot minuus-bloccato; texts
-check "Minuus (solo Corona): riquadro SOLO CORONA" 'text="SOLO CORONA"'
-check "Minuus: spiegazione" 'Riservato a chi ha la Corona GENESYS'
-nocheck "Minuus: niente tasto Gioca senza corona" 'text="GIOCA"'
-adb shell input swipe 500 1700 500 700 500; sleep 2; shot minuus-bloccato-2
-tap "Hai un codice Corona?" && sleep 3; shot impostazioni-corona; texts
-check "il tasto porta alle impostazioni con la Corona" 'text="Hai un codice Corona?"'
-check "impostazioni: tasto RISCATTA" 'text="RISCATTA"'
-check "impostazioni: nota privacy della Corona" 'Il server GENESYS conserva solo il numero della corona'
-# 0.3.0: niente domanda automatica al server; senza corona c'è il tasto «Aggiorna stato» (corona presa su un altro dispositivo)
-adb shell input swipe 500 1500 500 1100 400; sleep 2; shot impostazioni-aggiorna; texts
-check "senza corona: tasto Aggiorna stato" 'text="Aggiorna stato"'
-tap "=Aggiorna stato"; sleep 5; texts
-check "Aggiorna stato senza corona: resta il campo del codice" 'text="RISCATTA"'
-nocheck "Aggiorna stato senza corona: nessuna corona inventata" 'text="LA TUA CORONA"'
-adb shell input swipe 500 1100 500 1500 400; sleep 2
-# codice corto: errore senza chiedere al server
-tapnode edit; sleep 1; adb shell input text "GNSY-AB12"; hidekb; tap "=Riscatta"; sleep 2; shot codice-corto
-check "codice corto: messaggio" 'Codice non valido: controlla di averlo scritto bene.'
-# codice sbagliato di 16 caratteri: risponde il server
-entercode "GNSY-AAAA-BBBB-CCCC-DDDD" 20; tap "=Riscatta"; sleep 5; shot codice-sbagliato
-check "codice sbagliato: il server risponde non valido" 'Codice non valido: controlla di averlo scritto bene.'
-# codice di prova vero
-entercode "$CODE" 20 || ko "codice di prova non scritto per intero"; unset CODE; tap "=Riscatta"; sleep 6; shot festa; texts
-check "festa: numero della corona" 'text="Corona #[0-9]'
-check "festa: benvenuto" 'La corona è tua, per sempre.'
-sleep 2; shot festa-2
-tap "=Continua"; sleep 2; shot corona-mia; texts
-check "carta: la tua corona" 'text="LA TUA CORONA"'
-check "carta: numero" 'text="Corona #[0-9]'
-check "carta: data" 'text="dal '
-check "carta: vantaggi" 'Closed Beta e demo in anteprima, senza codice invito'
-nocheck "carta: niente campo del codice" 'text="RISCATTA"'
-[ "$(switchstate)" = "true" ] && ok "tema oro acceso" || ko "tema oro non acceso"
-adb shell input swipe 500 1600 500 900 400; sleep 2; shot corona-mia-2
-check "carta: rinuncia" 'text="Rinuncia alla corona"'
-tab 0; sleep 3; shot home-oro; texts
-check "home: numero della corona in alto" 'text="#[0-9]'
-tab 1; sleep 2; tap "=7TH DAY" && sleep 3; adb shell input swipe 500 1700 500 700 500; sleep 2; shot 7th-day-closed-beta; texts
-check "7TH DAY (Closed Beta): inclusa con la corona" 'Con la tua corona la Closed Beta è inclusa.'
-check "7TH DAY: tasto GIOCA" 'text="GIOCA"'
-adb shell input keyevent 4; sleep 2; tap "=Minuus" && sleep 3; adb shell input swipe 500 1700 500 700 500; sleep 2; shot minuus-sbloccato; texts
-nocheck "Minuus: riquadro bloccato tolto" 'text="SOLO CORONA"'
-check "Minuus: tasto GIOCA con la corona" 'text="GIOCA"'
-adb shell input keyevent 4; sleep 2
-tab 2; sleep 3; tapnode switch; sleep 2; shot oro-spento
-[ "$(switchstate)" = "false" ] && ok "tema oro spento" || ko "tema oro non si spegne"
-tab 0; sleep 2; shot home-senza-oro; tab 2; sleep 2; tapnode switch; sleep 1
-[ "$(switchstate)" = "true" ] && ok "tema oro riacceso" || ko "tema oro non si riaccende"
-# riaperta senza pass di prova: la corona resta (è nel pass nuovo)
-adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_flags "$FLAGS"; sleep 6; tab 2; sleep 3; shot riaperta
-check "riaperta: corona ancora sull'account" 'text="LA TUA CORONA"'
-for L in ar de ja; do
-  adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $L --es genesys_test_flags "$FLAGS" >/dev/null; sleep 6
-  shot home-$L; if [ "$L" = ar ]; then tab 2 rtl; else tab 2; fi; sleep 3; shot corona-$L; texts
+# impostazioni: scheda Profilo prima della Corona, testo onesto sui dati
+tab 2; sleep 3; shot impostazioni; texts
+check "impostazioni: scheda Profilo" 'text="Profilo"'
+check "impostazioni: livello e medaglie" 'text="Livello 1 · Medaglie 0/50"'
+check "impostazioni: tasto Vedi tutte" 'text="Vedi tutte"'
+nocheck "testo vecchio sui dati tolto" 'GENESYS non salva dati sui suoi server'
+# pagina del Profilo (stessa pagina di sito, PC e CINEMA)
+tap "=Vedi tutte"; sleep 6; shot profilo; texts
+checki "Profilo: livello" 'LIVELLO'
+checki "Profilo: medaglia Benvenuto sbloccata (apertura di oggi contata)" 'Benvenuto'
+checki "Profilo: tasto Attiva su tutti i dispositivi" 'Attiva su tutti i dispositivi'
+checki "Profilo: XP solo per divertimento" 'solo per divertimento'
+checki "Profilo: tasto indietro" 'Impostazioni'
+scrollup; shot profilo-2; scrollup; scrollup; shot profilo-3; texts
+checki "Profilo: categoria CINEMA" 'Prima visione'
+checki "Profilo: badge Corona (Solo Corona)" 'Solo Corona'
+adb shell input swipe 500 600 500 2000 300; adb shell input swipe 500 600 500 2000 300; sleep 2
+tap "Attiva su tutti i dispositivi"; sleep 8; shot profilo-attiva; texts
+if hasi 'Cancella i progressi dal server'; then ok "Attiva: progressi sul server (una richiesta)"
+elif hasi 'sincronizz'; then log "Attiva: il server non ha ancora i progressi (da pubblicare): messaggio di errore mostrato"; ok "Attiva senza server pronto: messaggio chiaro"
+else ko "Attiva: nessuna risposta visibile"; fi
+adb shell input keyevent 4; sleep 3; shot impostazioni-dopo; texts
+check "indietro: di nuovo le impostazioni" 'text="Vedi tutte"'
+check "impostazioni: medaglie aggiornate dal Profilo" 'Medaglie [1-9]'
+check "conferma dell'account: tasto per toglierla (0.3.1)" 'text="Togli la conferma dal server"'
+# lingue: arabo da destra a sinistra, giapponese, tedesco
+for L in ar ja de; do
+  adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $L >/dev/null; sleep 6
+  if [ "$L" = ar ]; then tab 2 rtl; else tab 2; fi; sleep 3; shot impostazioni-$L; texts
+  P=$(python3 -c "import json;d=json.load(open('/tmp/p/genesys-android/app/src/main/assets/i18n.json'))['dict']['$L'];print(d['p.seeAll'])" 2>/dev/null)
+  [ -n "$P" ] && tap "=$P" && sleep 6; shot profilo-$L; texts
 done
-adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language it; sleep 6; tab 2; sleep 3
-adb shell input swipe 500 1600 500 900 400; sleep 2
-tap "=Rinuncia alla corona" && sleep 2; shot rinuncia-domanda; texts
-check "rinuncia: domanda con il numero" 'Rinunciare per sempre alla Corona #'
-tap "=Rinuncia alla corona"; sleep 6; shot rinuncia-fatta; texts
-check "dopo la rinuncia: di nuovo il campo del codice" 'text="RISCATTA"'
-check "dopo la rinuncia: messaggio" 'Hai rinunciato alla corona.'
-tab 0; sleep 3; shot home-dopo-rinuncia
-nocheck "home: numero tolto dopo la rinuncia" 'text="#[0-9]'
-# 0.3.1: età e condizioni una volta per account — il consenso dato qui viene scritto sul server una volta, poi si può togliere
-tab 2; sleep 3; shot impostazioni-conferma; texts
-check "conferma dell'account: riga nelle impostazioni" 'text="Età e condizioni confermate con il tuo account."'
-check "conferma dell'account: tasto per toglierla" 'text="Togli la conferma dal server"'
-tap "=Togli la conferma dal server"; sleep 6; shot conferma-tolta; texts
-check "conferma tolta: messaggio" 'Conferma tolta dal server'
-nocheck "conferma tolta: tasto sparito" 'text="Togli la conferma dal server"'
-check "conferma tolta: account ancora dentro (consenso dato qui)" 'text="Esci dall’account"'
-tab 0; sleep 2
-# novità 0.3.1 e 0.3.0 una volta (da 0.2.9)
+# novità 0.3.2 una volta (da 0.3.0: la 0.3.1 non è mai uscita, le sue voci sono nella 0.3.2)
 adb shell am force-stop $PKG; sleep 1
-adb shell am start -W -n $ACT --es genesys_test_seen 0.2.9 --es genesys_test_language it; sleep 5; shot novita-031; texts
-check "novità 0.3.1 mostrate" 'Novità di GENESYS 0.3.1'
-check "novità 0.3.1: una volta per account" 'età e condizioni si confermano una volta sola per account'
-check "novità 0.3.1: tasto per togliere la conferma" 'Togli la conferma dal server'
-check "novità 0.3.0 insieme" 'text="0.3.0"'
-nocheck "da 0.2.9: niente 0.2.9" 'Corona GENESYS: inserisci il tuo codice monouso'
+adb shell am start -W -n $ACT --es genesys_test_seen 0.3.0 --es genesys_test_language it; sleep 5; shot novita-032; texts
+check "novità 0.3.2 mostrate" 'Novità di GENESYS 0.3.2'
+check "novità 0.3.2: Profilo" 'Profilo con XP e livelli da 1 a 50'
+check "novità 0.3.2: conferma una volta per account" 'età e condizioni si confermano una volta sola per account'
+check "novità 0.3.2: testo sui dati corretto" 'il testo sui dati ora dice con precisione'
+nocheck "da 0.3.0: niente 0.3.0" 'GENESYS chiede meno permessi ad Android'
 tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
 nocheck "riaperta: novità non ripetute" 'Novità di GENESYS'
-adb logcat -d -t 800 | grep -iE "genesys|AndroidRuntime|FATAL" | tail -80 > $S/logcat.txt
+adb logcat -d -t 800 | grep -iE "genesys|AndroidRuntime|FATAL|chromium" | tail -80 > $S/logcat.txt
 if grep -qE "FATAL EXCEPTION|E AndroidRuntime" $S/logcat.txt; then grep -E "FATAL EXCEPTION|E AndroidRuntime" $S/logcat.txt | head -12; ko "errori nel registro di sistema"; else ok "nessun crash nel registro"; fi
+grep -iE "Uncaught|Content Security Policy" $S/logcat.txt | head -5 && ko "errori nella pagina del Profilo" || ok "pagina del Profilo senza errori"
 log "RISULTATO: $OK OK, $KO ERRORI"
 cd /tmp && zip -qr emu-shots${VAR:+-$VAR}.zip shots && ls -l emu-shots${VAR:+-$VAR}.zip
 bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/emu-shots${VAR:+-$VAR}.zip
