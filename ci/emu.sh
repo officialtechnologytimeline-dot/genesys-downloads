@@ -107,8 +107,13 @@ adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
 # una sola richiesta al server dopo «Attiva su tutti i dispositivi». Il pass di prova non viene mai scritto nel log.
 adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; tap "Continua"; sleep 3; shot accesso
 vault(){ local id; id=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq ".[] | select(.name==\"$1\") | .id" | head -1); [ -n "$id" ] && gh api "repos/$REPO/releases/assets/$id" -H "Accept: application/octet-stream" | tr -d '\n\r '; }
-PASS=$(vault ci-pass.txt)
-log "pass di prova: ${#PASS} caratteri"
+# pass FINTO (firma falsa): l'app controlla solo forma e scadenza; il server lo rifiuta (401), quindi «Attiva» deve mostrare
+# l'errore. Il pass vero della cassaforte (21 dic) è scaduto e si rinnova solo dal Mac.
+PASS=$(python3 -c "
+import base64,json,time
+b=lambda x: base64.urlsafe_b64encode(x).decode().rstrip('=')
+n=int(time.time()); print('GA1.'+b(json.dumps({'v':1,'p':'google','s':'c'*32,'n':'Prova','iat':n,'exp':n+60*86400,'k':{'g':'2026-10-15.1'}}).encode())+'.'+'A'*43)")
+log "pass finto: ${#PASS} caratteri"
 adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'" --es genesys_test_installed "7th-day,minuus"
 unset PASS
 sleep 14
@@ -134,9 +139,10 @@ checki "Profilo: categoria CINEMA" 'Prima visione'
 checki "Profilo: badge Corona (Solo Corona)" 'Solo Corona'
 adb shell input swipe 500 600 500 2000 300; adb shell input swipe 500 600 500 2000 300; sleep 2
 tap "Attiva su tutti i dispositivi"; sleep 8; shot profilo-attiva; texts
-if hasi 'Cancella i progressi dal server'; then ok "Attiva: progressi sul server (una richiesta)"
-elif hasi 'sincronizz'; then log "Attiva: il server non ha ancora i progressi (da pubblicare): messaggio di errore mostrato"; ok "Attiva senza server pronto: messaggio chiaro"
+if hasi 'Aggiornamento non riuscito'; then ok "Attiva con pass finto: il server rifiuta e il Profilo lo dice (nessun dato inventato)"
+elif hasi 'Cancella i progressi dal server'; then ko "Attiva: accettato con un pass finto"
 else ko "Attiva: nessuna risposta visibile"; fi
+checki "dopo l'errore: di nuovo il tasto Attiva" 'Attiva su tutti i dispositivi'
 adb shell input keyevent 4; sleep 3; shot impostazioni-dopo; texts
 check "indietro: di nuovo le impostazioni" 'text="Vedi tutte"'
 check "impostazioni: medaglie aggiornate dal Profilo" 'Medaglie [1-9]'
