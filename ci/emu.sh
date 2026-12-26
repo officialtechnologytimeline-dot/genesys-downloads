@@ -101,7 +101,8 @@ scrollup(){ adb shell input swipe 500 1600 500 700 400; sleep 2; }
 # t54: alla seconda apertura del Profilo la pagina si vede (foto) ma uiautomator non ne legge subito i testi: piccoli scorrimenti e nuovi tentativi
 webready(){ local i; for i in 1 2 3 4 5 6; do hasi "$1" && return 0; adb shell input swipe 540 1500 540 1380 250; sleep 1; adb shell input swipe 540 1380 540 1500 250; sleep 2; done; return 1; }
 # torna alla home: indietro finché compare il menu in basso, poi Esplora
-gohome(){ local i; for i in 1 2 3 4; do dump >/dev/null; grep -qE 'text="(ESPLORA|استكشف|探索|ENTDECKEN)"' /tmp/ui.xml && break; adb shell input keyevent 4; sleep 3; done; if [ "${1:-}" = rtl ]; then tab 0 rtl; else tab 0; fi; sleep 3; }
+# t55: dalle impostazioni il menu in basso non si trovava (testi dietro la barra trasparente); «indietro» porta sempre a Esplora
+gohome(){ local i; for i in 1 2 3 4; do sleep 2; dump >/dev/null; grep -q 'content-desc="[^"]* 1 · ' /tmp/ui.xml && return 0; adb shell input keyevent 4; done; return 0; }
 
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
