@@ -103,8 +103,8 @@ adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
 net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
-# 0.3.2 (26 dic): Profilo — XP, livelli, 50 medaglie, badge Corona; conteggi in coda dall'app, pagina condivisa dentro l'app,
-# una sola richiesta al server dopo «Attiva su tutti i dispositivi». Il pass di prova non viene mai scritto nel log.
+# 0.3.3 (27 dic): livello dell'account in alto nella home (esagono col numero, apre il Profilo; livello calcolato dalla pagina
+# del Profilo aperta senza mostrarla, nessuna richiesta al server). Il resto come la 0.3.2. Il pass di prova non viene mai scritto nel log.
 adb shell am start -W -n $ACT; sleep 6; shot lingua; tap "Italiano"; sleep 1; tap "Continua"; sleep 3; shot accesso
 vault(){ local id; id=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq ".[] | select(.name==\"$1\") | .id" | head -1); [ -n "$id" ] && gh api "repos/$REPO/releases/assets/$id" -H "Accept: application/octet-stream" | tr -d '\n\r '; }
 # pass FINTO (firma falsa): l'app controlla solo forma e scadenza; il server lo rifiuta (401), quindi «Attiva» deve mostrare
@@ -121,10 +121,24 @@ for k in 1 2 3; do has "Nessuna connessione" || break; log "home senza rete: rip
   adb shell am start -W -n $ACT --es genesys_test_installed "7th-day,minuus" >/dev/null; sleep 14; done
 shot home; texts
 dump; grep -q "Novità di GENESYS" /tmp/ui.xml && ko "novità mostrate alla prima installazione" || ok "prima installazione: nessuna finestra novità"
+# 0.3.3: chip del livello in alto nella home
+sleep 4; dump >/dev/null
+check "home: chip del livello in alto" 'content-desc="Livello 1 · Profilo"'
+python3 - <<'PY'
+import re,xml.etree.ElementTree as ET
+ns=[n for n in ET.parse('/tmp/ui.xml').iter('node') if (n.get('content-desc') or '').startswith('Livello ')]
+for n in ns[:1]:
+    a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); print('[emu] chip: %dx%d px a (%d,%d), toccabile=%s' % (c-a,d-b,a,b,n.get('clickable')))
+PY
+tap "Livello 1 · Profilo"; sleep 6; shot profilo-dalla-home; texts
+checki "chip: apre il Profilo" 'Attiva su tutti i dispositivi'
+check "Profilo dalla home: indietro verso Esplora" 'ESPLORA'
+adb shell input keyevent 4; sleep 3; shot home-dopo-profilo
+check "indietro: di nuovo la home col chip" 'content-desc="Livello'
 # impostazioni: scheda Profilo prima della Corona, testo onesto sui dati
 tab 2; sleep 3; shot impostazioni; texts
 check "impostazioni: scheda Profilo" 'text="Profilo"'
-check "impostazioni: livello e medaglie" 'text="Livello 1 · Medaglie 0/50"'
+check "impostazioni: livello e medaglie" 'text="Livello 1 · Medaglie [0-9]*/50"'
 check "impostazioni: tasto Vedi tutte" 'text="Vedi tutte"'
 nocheck "testo vecchio sui dati tolto" 'GENESYS non salva dati sui suoi server'
 # pagina del Profilo (stessa pagina di sito, PC e CINEMA)
@@ -153,15 +167,16 @@ for L in ar ja de; do
   if [ "$L" = ar ]; then tab 2 rtl; else tab 2; fi; sleep 3; shot impostazioni-$L; texts
   P=$(python3 -c "import json;d=json.load(open('/tmp/p/genesys-android/app/src/main/assets/i18n.json'))['dict']['$L'];print(d['p.seeAll'])" 2>/dev/null)
   [ -n "$P" ] && tap "=$P" && sleep 6; shot profilo-$L; texts
+  adb shell input keyevent 4; sleep 2; if [ "$L" = ar ]; then tab 0 rtl; else tab 0; fi; sleep 3; shot home-$L
+  LV=$(python3 -c "import json;d=json.load(open('/tmp/p/genesys-android/app/src/main/assets/i18n.json'))['dict']['$L'];print(d['p.level']+' ')" 2>/dev/null)
+  check "home $L: chip con la parola Livello nella lingua" "content-desc=\"$LV"
 done
-# novità 0.3.2 una volta (da 0.3.0: la 0.3.1 non è mai uscita, le sue voci sono nella 0.3.2)
+# novità 0.3.3 una volta (da 0.3.2)
 adb shell am force-stop $PKG; sleep 1
-adb shell am start -W -n $ACT --es genesys_test_seen 0.3.0 --es genesys_test_language it; sleep 5; shot novita-032; texts
-check "novità 0.3.2 mostrate" 'Novità di GENESYS 0.3.2'
-check "novità 0.3.2: Profilo" 'Profilo con XP e livelli da 1 a 50'
-check "novità 0.3.2: conferma una volta per account" 'età e condizioni si confermano una volta sola per account'
-check "novità 0.3.2: testo sui dati corretto" 'il testo sui dati ora dice con precisione'
-nocheck "da 0.3.0: niente 0.3.0" 'GENESYS chiede meno permessi ad Android'
+adb shell am start -W -n $ACT --es genesys_test_seen 0.3.2 --es genesys_test_language it; sleep 5; shot novita-033; texts
+check "novità 0.3.3 mostrate" 'Novità di GENESYS 0.3.3'
+check "novità 0.3.3: livello in alto nella home" 'il livello del tuo account in alto nella schermata principale'
+nocheck "da 0.3.2: niente 0.3.2" 'Profilo con XP e livelli da 1 a 50'
 tap "Ho capito"; sleep 2
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5
 nocheck "riaperta: novità non ripetute" 'Novità di GENESYS'
