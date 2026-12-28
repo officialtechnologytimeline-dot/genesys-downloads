@@ -5,6 +5,7 @@ PKG=com.technologytimeline.genesys.debug
 ACT=$PKG/com.technologytimeline.genesys.MainActivity
 S=/tmp/shots; mkdir -p $S; N=0
 log(){ echo "[emu] $*"; }
+net(){ adb shell svc wifi enable; adb shell svc data enable; sleep 3; }   # prima mancava: «net: command not found», senza danni
 # if the emulator dies (t15: closed when the new Home appeared) stop at once and keep photos + system log
 alive(){ adb get-state >/dev/null 2>&1 && return 0; log "ERRORE: emulatore chiuso prima di '$1'"; tail -c 300000 /tmp/logcat-all.txt > $S/logcat-fine.txt 2>/dev/null
   log "memoria del computer di prova:"; free -m | sed -n 1,3p; log "avvisi del sistema:"; sudo dmesg 2>/dev/null | grep -iE "out of memory|oom-kill|killed process|segfault|qemu|traps:" | tail -8
@@ -83,7 +84,7 @@ ns=[]
 for n in ET.parse('/tmp/ui.xml').iter('node'):
     if n.get('text'):
         a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); ns.append(((b+d)//2,(a+c)//2,n))
-IT=['ESPLORA','LA MIA LIBRERIA','IMPOSTAZIONI','EXPLORE','MY LIBRARY','SETTINGS']
+IT=['ESPLORA','LA MIA LIBRERIA','IMPOSTAZIONI']
 row=sorted([(x,y) for y,x,n in ns if n.get('text') in IT and y>1700])
 if len(row)!=3:
     low=max(y for y,_,_ in ns) if ns else 0
@@ -94,31 +95,59 @@ if len(row)==3: print(row[i][0],row[i][1])
 PY
 ); [ -n "$xy" ] && adb shell input tap $xy || log "menu in basso non trovato"; }
 
+# grep senza maiuscole/minuscole: nella pagina del Profilo i titoli sono in maiuscolo solo per lo stile
+hasi(){ dump >/dev/null; anr; grep -qi "$1" /tmp/ui.xml; }
+checki(){ if hasi "$2"; then ok "$1"; else ko "$1 (manca: $2)"; fi; }
+scrollup(){ adb shell input swipe 500 1600 500 700 400; sleep 2; }
+# t54: alla seconda apertura del Profilo la pagina si vede (foto) ma uiautomator non ne legge subito i testi: piccoli scorrimenti e nuovi tentativi
+webready(){ local i; for i in 1 2 3 4 5 6; do hasi "$1" && return 0; adb shell input swipe 540 1500 540 1380 250; sleep 1; adb shell input swipe 540 1380 540 1500 250; sleep 2; done; return 1; }
+# torna alla home: indietro finché compare il menu in basso, poi Esplora
+# t55: dalle impostazioni il menu in basso non si trovava (testi dietro la barra trasparente); «indietro» porta sempre a Esplora
+gohome(){ local i; for i in 1 2 3 4; do sleep 2; dump >/dev/null; grep -q 'content-desc="[^"]* 1 · ' /tmp/ui.xml && return 0; adb shell input keyevent 4; done; return 0; }
 
-# Corona GENESYS in INGLESE: foto per Alessandro (codice di prova vero, poi rinuncia). Il codice non viene mai scritto nel registro.
 adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
 net
-adb shell am start -W -n $ACT; sleep 6; tap "English"; sleep 1; tap "=Continue"; sleep 3
-vault(){ local id; id=$(gh api --paginate "repos/$REPO/releases/420089377/assets?per_page=100" --jq ".[] | select(.name==\"$1\") | .id" | head -1); [ -n "$id" ] && gh api "repos/$REPO/releases/assets/$id" -H "Accept: application/octet-stream" | tr -d '\n\r '; }
-PASS=$(vault ci-pass.txt); CODE=$(vault ci-crown.txt); log "pass ${#PASS} · codice ${#CODE} caratteri"
-FLAGS="minuus:crown,7th-day:alpha"
-adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'" --es genesys_test_flags "$FLAGS" --es genesys_test_installed "7th-day,minuus" --es genesys_test_language en
-unset PASS; sleep 14
-for k in 1 2 3; do has "No connection" || has "Nessuna connessione" || break; net; adb shell am force-stop $PKG; sleep 2
-  adb shell am start -W -n $ACT --es genesys_test_flags "$FLAGS" --es genesys_test_installed "7th-day,minuus" --es genesys_test_language en >/dev/null; sleep 14; done
-shot en-home; texts
-tab 1; sleep 3; shot en-library; tap "=Minuus" && sleep 3; shot en-crown-only; adb shell input swipe 500 1700 500 700 500; sleep 2; shot en-crown-only-2; texts
-tap "Have a Crown code?" && sleep 3; shot en-settings-code; texts
-entercode "$CODE" 20 || log "codice non scritto per intero"; unset CODE
-tap "=Redeem"; sleep 3; shot en-celebration-1; sleep 3; shot en-celebration-2; texts
-tap "=Continue"; sleep 2; shot en-crown-card; adb shell input swipe 500 1600 500 900 400; sleep 2; shot en-crown-card-2; texts
-tab 0; sleep 3; shot en-home-gold; adb shell input swipe 500 1700 500 1000 500; sleep 2; shot en-home-gold-2
-tab 1; sleep 2; shot en-library-gold; tap "=7TH DAY" && sleep 3; adb shell input swipe 500 1700 500 700 500; sleep 2; shot en-closed-beta-included; texts
-adb shell input keyevent 4; sleep 2; tap "=Minuus" && sleep 3; adb shell input swipe 500 1700 500 700 500; sleep 2; shot en-minuus-unlocked
-adb shell input keyevent 4; sleep 2; tab 2; sleep 3; tapnode switch; sleep 2; shot en-gold-off; tab 0; sleep 2; shot en-home-blue; tab 2; sleep 2; tapnode switch; sleep 1
-adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_seen 0.2.8 --es genesys_test_language en; sleep 6; shot en-whats-new; texts; tap "Got it"; sleep 2
-tab 2; sleep 3; adb shell input swipe 500 1600 500 900 400; sleep 2
-tap "=Give up the crown" && sleep 2; shot en-give-up-ask; tap "=Give up the crown"; sleep 6; shot en-given-up; texts
-cd /tmp && zip -qr foto-corona-en.zip shots && ls -l foto-corona-en.zip
-bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/foto-corona-en.zip
+adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
+# t57 (28 dic): app 0.3.3 pubblicata, catalogo nuovo di 50 giochi (19 sport previsti) e locandine leggere WebP. Nessun codice, pass finto.
+adb shell am start -W -n $ACT; sleep 6; tap "Italiano"; sleep 1; tap "Continua"; sleep 3
+PASS=$(python3 -c "
+import base64,json,time
+b=lambda x: base64.urlsafe_b64encode(x).decode().rstrip('=')
+n=int(time.time()); print('GA1.'+b(json.dumps({'v':1,'p':'google','s':'c'*32,'n':'Prova','iat':n,'exp':n+60*86400,'k':{'g':'2026-10-15.1'}}).encode())+'.'+'A'*43)")
+CONS="'{\"v\":\"2026-10-15.2\",\"c\":\"IT\",\"s\":true}'"
+adb shell am start -W -n $ACT --es genesys_test_pass "$PASS" --es genesys_test_consent "$CONS" --es genesys_test_installed "7th-day,minuus"; unset PASS; sleep 14
+for k in 1 2 3; do has "Nessuna connessione" || break; log "home senza rete: riprovo ($k)"; net; adb shell am force-stop $PKG; sleep 2; adb shell am start -W -n $ACT --es genesys_test_installed "7th-day,minuus" >/dev/null; sleep 14; done
+shot home; texts
+# tutto l'elenco: si scorre fino in fondo segnando i titoli visti
+: > /tmp/visti.txt
+seen(){ dump >/dev/null; anr; python3 - >> /tmp/visti.txt <<'PY'
+import xml.etree.ElementTree as ET
+for n in ET.parse('/tmp/ui.xml').iter('node'):
+    for k in ('text','content-desc'):
+        t=(n.get(k) or '').strip()
+        if t: print(t)
+PY
+}
+NEW="Full Count|Endzone|VolleySpike|Ace Rivals|Table Smash|Frost Strike|HOOOP!|Golf Royal|Powerplay|Winter Flamma|Blue Rush|Final Pool|Strike X|Perfect 180|Beyond Limits|Skate Riot|Peak Riders|Ring Titans|Royal Speed"
+last=""; same=0; k=0
+while [ $k -lt 60 ]; do k=$((k+1)); seen; now=$(md5sum /tmp/ui.xml | cut -c1-12)
+  if grep -qE 'text="(Full Count|Frost Strike|Winter Flamma|Final Pool|Beyond Limits|Peak Riders|Royal Speed)"' /tmp/ui.xml; then sleep 2; shot "elenco-$k"; fi
+  [ "$now" = "$last" ] && same=$((same+1)) || same=0; [ $same -ge 2 ] && break; last=$now
+  adb shell input swipe 540 1500 540 800 500; sleep 1.5; done
+log "scorrimenti: $k"; shot fondo
+python3 - "$NEW" <<'PY'
+import sys
+seen={l.strip().lower() for l in open('/tmp/visti.txt',encoding='utf-8')}
+new=sys.argv[1].split('|'); miss=[t for t in new if not any(t.lower()==s or t.lower() in s for s in seen)]
+print('[emu] giochi nuovi visti nell\'elenco: %d/19%s' % (19-len(miss), '' if not miss else ' MANCANO '+', '.join(miss)))
+print('[emu] stati visti:', sorted({s for s in seen if s in ('previsto','in lavorazione','disponibile','demo')}))
+PY
+# scheda di un gioco nuovo in italiano, poi in altre due lingue
+tap "=Royal Speed" && sleep 4; shot scheda-royal-speed; texts; check "genere tradotto" "Corse di cavalli"; adb shell input keyevent 4; sleep 2
+for l in ja ar; do adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $l >/dev/null; sleep 10; shot "home-$l"
+  for q in $(seq 1 60); do dump >/dev/null; grep -q 'text="Royal Speed"' /tmp/ui.xml && break; adb shell input swipe 540 1500 540 700 300; sleep 0.7; done
+  tap "=Royal Speed" && sleep 4; shot "scheda-$l"; texts; done
+log "errori delle immagini nel registro:"; grep -iE "coil|BitmapFactory|Failed to (create image|decode)|skia.*(error|fail)" /tmp/logcat-all.txt | head -8; log "chiusure dell'app: $(grep -cE 'FATAL EXCEPTION|ANR in com.technologytimeline' /tmp/logcat-all.txt)"
+log "FINE: $OK bene, $KO errori"
+cd /tmp && zip -qr foto-50giochi.zip shots && ls -l foto-50giochi.zip && bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/foto-50giochi.zip
