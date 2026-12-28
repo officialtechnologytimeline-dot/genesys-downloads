@@ -109,10 +109,11 @@ adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
 net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
-# t59 (28 dic, 0.3.4): giochi dalla A alla Z in ogni categoria, simbolo del telefono sulle locandine, locandina intera nella pagina
+# t59-t61 (28 dic, 0.3.4): giochi dalla A alla Z in ogni categoria, simbolo del telefono sulle locandine, locandina intera nella pagina
 # del gioco. Catalogo di prova (android-catalog-next.json). Nessun codice, pass finto.
-ZIP=foto-034.zip
-curl -sL "https://github.com/officialtechnologytimeline-dot/genesys-downloads/releases/download/genesys-channel/android-catalog-next.json?t=$(date +%s)" -o /tmp/next.json
+ZIP=foto-034b.zip
+for k in 1 2 3 4 5 6; do   # t60: il catalogo stava venendo sostituito proprio in quel momento (risposta non JSON): si riprova
+  curl -sL "https://github.com/officialtechnologytimeline-dot/genesys-downloads/releases/download/genesys-channel/android-catalog-next.json?t=$(date +%s)" -o /tmp/next.json; python3 -c "import json;json.load(open('/tmp/next.json'))['payload']" 2>/dev/null && break; log "catalogo di prova non pronto: riprovo ($k)"; sleep 15; done
 python3 - <<'PY'
 import json
 g=json.loads(json.load(open('/tmp/next.json'))['payload'])['games']
