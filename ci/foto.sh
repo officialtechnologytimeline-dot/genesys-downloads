@@ -109,7 +109,7 @@ adb install -r -g /tmp/test/genesys-debug.apk || exit 1
 adb shell settings put global anr_show_background 0; adb shell settings put global hide_error_dialogs 1
 net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
-# t57 (28 dic): app 0.3.3 pubblicata, catalogo nuovo di 50 giochi (19 sport previsti) e locandine leggere WebP. Nessun codice, pass finto.
+# t58 (28 dic): app 0.3.3 pubblicata, catalogo nuovo di 50 giochi (19 sport previsti) e locandine leggere WebP. Nessun codice, pass finto.
 adb shell am start -W -n $ACT; sleep 6; tap "Italiano"; sleep 1; tap "Continua"; sleep 3
 PASS=$(python3 -c "
 import base64,json,time
@@ -130,11 +130,26 @@ for n in ET.parse('/tmp/ui.xml').iter('node'):
 PY
 }
 NEW="Full Count|Endzone|VolleySpike|Ace Rivals|Table Smash|Frost Strike|HOOOP!|Golf Royal|Powerplay|Winter Flamma|Blue Rush|Final Pool|Strike X|Perfect 180|Beyond Limits|Skate Riot|Peak Riders|Ring Titans|Royal Speed"
-last=""; same=0; k=0
-while [ $k -lt 60 ]; do k=$((k+1)); seen; now=$(md5sum /tmp/ui.xml | cut -c1-12)
-  if grep -qE 'text="(Full Count|Frost Strike|Winter Flamma|Final Pool|Beyond Limits|Peak Riders|Royal Speed)"' /tmp/ui.xml; then sleep 2; shot "elenco-$k"; fi
+# la home ha tre righe che scorrono di lato: prima in fondo alla pagina, poi la riga «Previsto» fino all'ultimo gioco
+giu(){ local j; for j in 1 2 3; do adb shell input swipe 540 1500 540 700 400; sleep 1; done; }
+rowy(){ dump >/dev/null; python3 - <<'PY'
+import re,xml.etree.ElementTree as ET
+ys=[]
+for n in ET.parse('/tmp/ui.xml').iter('node'):
+    t=n.get('text') or ''
+    if t:
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); ys.append((b,t))
+# titoli dei giochi della riga più in basso, sopra il menu: la locandina sta circa 250 px più su
+low=[b for b,t in ys if b<2000]
+print((max(low) if low else 1800)-330)
+PY
+}
+giu; Y=$(rowy); log "riga «Previsto»: tocco a y=$Y"
+k=0; last=""; same=0
+while [ $k -lt 40 ]; do k=$((k+1)); seen; now=$(md5sum /tmp/ui.xml | cut -c1-12)
+  if grep -qE 'text="(Full Count|VolleySpike|Table Smash|HOOOP!|Powerplay|Blue Rush|Strike X|Beyond Limits|Peak Riders|Royal Speed)"' /tmp/ui.xml; then sleep 2; shot "riga-$k"; fi
   [ "$now" = "$last" ] && same=$((same+1)) || same=0; [ $same -ge 2 ] && break; last=$now
-  adb shell input swipe 540 1500 540 800 500; sleep 1.5; done
+  adb shell input swipe 950 $Y 250 $Y 500; sleep 1.5; done
 log "scorrimenti: $k"; shot fondo
 python3 - "$NEW" <<'PY'
 import sys
@@ -146,8 +161,9 @@ PY
 # scheda di un gioco nuovo in italiano, poi in altre due lingue
 tap "=Royal Speed" && sleep 4; shot scheda-royal-speed; texts; check "genere tradotto" "Corse di cavalli"; adb shell input keyevent 4; sleep 2
 for l in ja ar; do adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $l >/dev/null; sleep 10; shot "home-$l"
-  for q in $(seq 1 60); do dump >/dev/null; grep -q 'text="Royal Speed"' /tmp/ui.xml && break; adb shell input swipe 540 1500 540 700 300; sleep 0.7; done
+  giu; Y=$(rowy); A=950; Z=150; [ $l = ar ] && { A=150; Z=950; }
+  for q in $(seq 1 45); do dump >/dev/null; grep -q 'text="Royal Speed"' /tmp/ui.xml && break; adb shell input swipe $A $Y $Z $Y 300; sleep 0.6; done
   tap "=Royal Speed" && sleep 4; shot "scheda-$l"; texts; done
 log "errori delle immagini nel registro:"; grep -iE "coil|BitmapFactory|Failed to (create image|decode)|skia.*(error|fail)" /tmp/logcat-all.txt | head -8; log "chiusure dell'app: $(grep -cE 'FATAL EXCEPTION|ANR in com.technologytimeline' /tmp/logcat-all.txt)"
 log "FINE: $OK bene, $KO errori"
-cd /tmp && zip -qr foto-50giochi.zip shots && ls -l foto-50giochi.zip && bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/foto-50giochi.zip
+cd /tmp && zip -qr foto-50giochi-b.zip shots && ls -l foto-50giochi-b.zip && bash $GITHUB_WORKSPACE/ci/upload.sh /tmp/foto-50giochi-b.zip
