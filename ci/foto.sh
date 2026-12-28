@@ -111,7 +111,7 @@ net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
 # t59-t61 (28 dic, 0.3.4): giochi dalla A alla Z in ogni categoria, simbolo del telefono sulle locandine, locandina intera nella pagina
 # del gioco. Catalogo di prova (android-catalog-next.json). Nessun codice, pass finto.
-ZIP=foto-034d.zip
+ZIP=foto-034e.zip
 for k in 1 2 3 4 5 6; do   # t60: il catalogo stava venendo sostituito proprio in quel momento (risposta non JSON): si riprova
   curl -sL "https://github.com/officialtechnologytimeline-dot/genesys-downloads/releases/download/genesys-channel/android-catalog-next.json?t=$(date +%s)" -o /tmp/next.json; python3 -c "import json;json.load(open('/tmp/next.json'))['payload']" 2>/dev/null && break; log "catalogo di prova non pronto: riprovo ($k)"; sleep 15; done
 python3 - <<'PY'
@@ -185,21 +185,25 @@ print('[emu] %s %s: %d giochi, ordine %s; simbolo del telefono %s' % ('OK ' if o
 PY
   shot "riga-$2-fine"; }
 riga "DISPONIBILE" 0; riga "IN LAVORAZIONE" 2; riga "PREVISTO" 3
-# pagina del gioco: locandina intera sotto la barra di stato, freccia fuori dalla locandina
-pagina(){ # $1 titolo, $2 nome foto, $3 = si|no simbolo
+# pagina del gioco: locandina intera sotto la barra di stato, freccia fuori dalla locandina, NESSUNA icona sulla locandina;
+# telefono (se c'è) e computer nella riga dello stato, sotto (Alessandro, 28 dic 17:37)
+pagina(){ # $1 titolo, $2 nome foto, $3 = si|no smartphone
   tap "=$1" && sleep 5; shot "$2"; texts
   python3 - "$1" "$3" <<'PY'
 import re,sys,xml.etree.ElementTree as ET
 ns=[]
 for n in ET.parse('/tmp/ui.xml').iter('node'):
     a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); ns.append((a,b,c,d,n.get('text') or '',n.get('content-desc') or '',n.get('clickable')))
-p=[x for x in ns if x[5]==sys.argv[1] and (x[3]-x[1])>500]; m=[x for x in ns if x[5] in ('Anche per smartphone','スマートフォンにも対応','للهاتف الذكي أيضًا')]
+p=[x for x in ns if x[5]==sys.argv[1] and (x[3]-x[1])>500]; sopra=[x for x in ns if x[5] in ('Anche per smartphone','スマートフォンにも対応','للهاتف الذكي أيضًا')]
 back=[x for x in ns if x[6]=='true' and x[1]<420 and (x[2]-x[0])<220]
 if not p: print('[emu] ERRORE: locandina non trovata nella pagina'); sys.exit()
 a,b,c,d=p[0][:4]; r=(d-b)/(c-a); k=back[0] if back else None
 free=bool(k) and (k[3]<=b or k[2]<=a or k[0]>=c)
-ok=abs(r-1.5)<0.03 and free and b>=100 and bool(m)==(sys.argv[2]=='si')
-print('[emu] %s pagina %s: locandina %dx%d (rapporto %.2f) a y=%d, freccia fuori: %s, simbolo: %s' % ('OK ' if ok else 'ERRORE:', sys.argv[1], c-a, d-b, r, b, free, bool(m)))
+tel=[x for x in ns if x[5] in ('Smartphone','スマホ','الهاتف الذكي') and x[1]>=d]; pc=[x for x in ns if x[5] in ('PC','الكمبيوتر') and x[1]>=d]
+gen=[x for x in ns if re.match(r'^GEN / \d+$',x[4])]; mid=lambda x:(x[1]+x[3])/2; W=max(x[2] for x in ns)
+riga=len(pc)==1 and len(gen)==1 and all(abs(mid(x)-mid(gen[0]))<12 for x in pc+tel) and all(x[2]<=gen[0][0]-6 or x[0]>=gen[0][2]+6 for x in pc+tel) and all(x[0]>=30 and x[2]<=W-30 for x in pc+tel)
+ok=abs(r-1.5)<0.03 and free and b>=100 and not sopra and riga and len(tel)==(1 if sys.argv[2]=='si' else 0)
+print('[emu] %s pagina %s: locandina %dx%d (rapporto %.2f) a y=%d, freccia fuori: %s, icone sulla locandina: %d, sotto: telefono %s, computer %s, riga in ordine: %s' % ('OK ' if ok else 'ERRORE:', sys.argv[1], c-a, d-b, r, b, free, len(sopra), [x[:4] for x in tel], [x[:4] for x in pc], riga))
 PY
   adb shell input keyevent 4; sleep 2; }
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT >/dev/null; sleep 9
