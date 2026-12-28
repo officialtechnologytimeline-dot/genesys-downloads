@@ -111,7 +111,7 @@ net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
 # t59-t61 (28 dic, 0.3.4): giochi dalla A alla Z in ogni categoria, simbolo del telefono sulle locandine, locandina intera nella pagina
 # del gioco. Catalogo di prova (android-catalog-next.json). Nessun codice, pass finto.
-ZIP=foto-034e.zip
+ZIP=foto-034f.zip
 for k in 1 2 3 4 5 6; do   # t60: il catalogo stava venendo sostituito proprio in quel momento (risposta non JSON): si riprova
   curl -sL "https://github.com/officialtechnologytimeline-dot/genesys-downloads/releases/download/genesys-channel/android-catalog-next.json?t=$(date +%s)" -o /tmp/next.json; python3 -c "import json;json.load(open('/tmp/next.json'))['payload']" 2>/dev/null && break; log "catalogo di prova non pronto: riprovo ($k)"; sleep 15; done
 python3 - <<'PY'
@@ -211,7 +211,7 @@ pagina "7TH DAY" gioco-7thday si; pagina "Gran Prix Redline" gioco-gpr no
 for l in ja ar; do adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $l >/dev/null; sleep 10; shot "home-$l"; pagina "7TH DAY" "gioco-$l" si; done
 # novità 0.3.4 una volta (da 0.3.3)
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_seen 0.3.3 --es genesys_test_language it; sleep 6; shot novita-034; texts
-check "novità 0.3.4 mostrate" 'Novità di GENESYS 0.3.4'; check "novità: simbolo del telefono" 'simbolo del telefono'; check "novità: dalla A alla Z" 'dalla A alla Z'; check "novità: locandina intera" 'locandina'
+check "novità 0.3.4 mostrate" 'Novità di GENESYS 0.3.4'; check "novità: simbolo del telefono" 'simbolo del telefono'; check "novità: dalla A alla Z" 'dalla A alla Z'; check "novità: icone accanto allo stato" 'accanto allo stato'; check "novità: locandina intera" 'locandina'
 nocheck "da 0.3.3: niente 0.3.3" 'il livello del tuo account in alto'
 tap "Ho capito"; sleep 2; adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5; nocheck "riaperta: novità non ripetute" 'Novità di GENESYS'
 tab 1; sleep 3; shot libreria; texts
