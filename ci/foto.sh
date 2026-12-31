@@ -111,7 +111,7 @@ net
 adb logcat -c; (adb logcat -v time "*:W" > /tmp/logcat-all.txt 2>/dev/null &)
 # t59-t61 (28 dic, 0.3.4): giochi dalla A alla Z in ogni categoria, simbolo del telefono sulle locandine, locandina intera nella pagina
 # del gioco. Catalogo di prova (android-catalog-next.json). Nessun codice, pass finto.
-ZIP=foto-034g.zip
+ZIP=foto-035a.zip
 for k in 1 2 3 4 5 6; do   # t60: il catalogo stava venendo sostituito proprio in quel momento (risposta non JSON): si riprova
   curl -sL "https://github.com/officialtechnologytimeline-dot/genesys-downloads/releases/download/genesys-channel/android-catalog-next.json?t=$(date +%s)" -o /tmp/next.json; python3 -c "import json;json.load(open('/tmp/next.json'))['payload']" 2>/dev/null && break; log "catalogo di prova non pronto: riprovo ($k)"; sleep 15; done
 python3 - <<'PY'
@@ -209,10 +209,19 @@ PY
 adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT >/dev/null; sleep 9
 pagina "7TH DAY" gioco-7thday si; pagina "Gran Prix Redline" gioco-gpr no
 for l in ja ar; do adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language $l >/dev/null; sleep 10; shot "home-$l"; pagina "7TH DAY" "gioco-$l" si; done
-# novità 0.3.4 una volta (da 0.3.3)
-adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_seen 0.3.3 --es genesys_test_language it; sleep 6; shot novita-034; texts
-check "novità 0.3.4 mostrate" 'Novità di GENESYS 0.3.4'; check "novità: simbolo del telefono" 'simbolo del telefono'; check "novità: dalla A alla Z" 'dalla A alla Z'; check "novità: icone accanto allo stato" 'accanto allo stato'; check "novità: locandina intera" 'locandina'
-nocheck "da 0.3.3: niente 0.3.3" 'il livello del tuo account in alto'
+# t67 (31 dic, 0.3.5): locandine tenute sul telefono e viste senza connessione
+N=$(python3 -c "import json;print(len(json.loads(json.load(open('/tmp/next.json'))['payload'])['games']))")
+for k in $(seq 1 30); do C=$(adb shell run-as $PKG ls files/posters 2>/dev/null | tr -d '\r' | grep -c '\.1$'); [ "$C" -ge "$N" ] && break; sleep 5; done
+[ "$C" -ge "$N" ] && ok "locandine sul telefono: $C su $N" || ko "locandine sul telefono: $C su $N"; log "spazio: $(adb shell run-as $PKG du -sk files/posters | tr -d '\r')"
+adb shell svc wifi disable; adb shell svc data disable; adb shell cmd connectivity airplane-mode enable 2>/dev/null; sleep 4
+adb shell ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 && ko "la rete è ancora attiva" || ok "rete spenta"
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_language it >/dev/null; sleep 9; shot offline-home
+for k in 1 2 3 4; do adb shell input swipe 540 1500 540 900 400; sleep 2; shot "offline-$k"; adb shell input swipe 900 1100 200 1100 500; sleep 2; shot "offline-$k-dopo"; done
+adb shell cmd connectivity airplane-mode disable 2>/dev/null; adb shell svc wifi enable; adb shell svc data enable; sleep 6; net
+# novità 0.3.5 una volta (da 0.3.4)
+adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT --es genesys_test_seen 0.3.4 --es genesys_test_language it; sleep 6; shot novita-035; texts
+check "novità 0.3.5 mostrate" 'Novità di GENESYS 0.3.5'; check "novità: locandine senza connessione" 'anche senza connessione'
+nocheck "da 0.3.4: niente 0.3.4" 'dalla A alla Z'
 tap "Ho capito"; sleep 2; adb shell am force-stop $PKG; sleep 1; adb shell am start -W -n $ACT; sleep 5; nocheck "riaperta: novità non ripetute" 'Novità di GENESYS'
 tab 1; sleep 3; shot libreria; texts
 log "errori delle immagini nel registro:"; grep -iE "coil|BitmapFactory|Failed to (create image|decode)|skia.*(error|fail)" /tmp/logcat-all.txt | head -8; log "chiusure dell'app: $(grep -cE 'FATAL EXCEPTION|ANR in com.technologytimeline' /tmp/logcat-all.txt)"
